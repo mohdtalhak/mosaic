@@ -1,0 +1,14 @@
+package com.mosaic.backend.common;
+
+public final class TenantContext {
+
+    private static final ThreadLocal<Long> CURRENT = new ThreadLocal<>();
+
+    private TenantContext() {}
+
+    public static void set(Long companyId) { CURRENT.set(companyId); }
+
+    public static Long get() { return CURRENT.get(); }
+
+    public static void clear() { CURRENT.remove(); }
+}

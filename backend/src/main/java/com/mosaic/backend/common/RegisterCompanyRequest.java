@@ -1,4 +1,4 @@
-package com.mosaic.backend.auth;
+package com.mosaic.backend.common;
 
 import jakarta.validation.constraints.*;
 

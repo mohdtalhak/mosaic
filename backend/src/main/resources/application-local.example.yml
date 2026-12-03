@@ -1,0 +1,8 @@
+spring:
+  datasource:
+    username: postgres
+    password: CHANGE_ME
+
+mosaic:
+  jwt:
+    secret: CHANGE_ME_AT_LEAST_32_CHARACTERS_LONG
