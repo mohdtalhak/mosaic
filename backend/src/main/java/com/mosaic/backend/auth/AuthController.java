@@ -19,4 +19,9 @@ public class AuthController {
         Long companyId = authService.registerCompany(req);
         return Map.of("companyId", companyId, "message", "Company registered");
     }
+
+    @PostMapping("/login")
+    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
+        return authService.login(req);
+    }
 }

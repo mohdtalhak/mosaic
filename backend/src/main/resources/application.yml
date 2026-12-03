@@ -1,9 +1,13 @@
 spring:
+  profiles:
+    active: local
   datasource:
     url: jdbc:postgresql://localhost:5432/mosaic
-    username: postgres
-    password: Talha111008
   jpa:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+
+mosaic:
+  jwt:
+    expiration-ms: 86400000

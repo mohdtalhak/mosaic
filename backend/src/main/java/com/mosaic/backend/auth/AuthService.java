@@ -6,6 +6,7 @@ import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.user.Role;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +18,7 @@ public class AuthService {
     private final CompanyRepository companyRepository;
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     @Transactional
     public Long registerCompany(RegisterCompanyRequest req) {
@@ -38,5 +40,16 @@ public class AuthService {
         userRepository.save(owner);
 
         return company.getId();
+    }
+
+    public LoginResponse login(LoginRequest req) {
+        AppUser user = userRepository.findByEmail(req.email())
+                .filter(AppUser::isActive)
+                .filter(u -> passwordEncoder.matches(req.password(), u.getPasswordHash()))
+                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+
+        String token = jwtService.generateToken(user);
+        return new LoginResponse(token, user.getCompanyId(),
+                user.getRole().name(), user.getFullName());
     }
 }
