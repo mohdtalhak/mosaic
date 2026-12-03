@@ -1,0 +1,42 @@
+package com.mosaic.backend.auth;
+
+import com.mosaic.backend.company.Company;
+import com.mosaic.backend.company.CompanyRepository;
+import com.mosaic.backend.user.AppUser;
+import com.mosaic.backend.user.AppUserRepository;
+import com.mosaic.backend.user.Role;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final CompanyRepository companyRepository;
+    private final AppUserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Transactional
+    public Long registerCompany(RegisterCompanyRequest req) {
+        if (userRepository.existsByEmail(req.email())) {
+            throw new IllegalArgumentException("Email already registered");
+        }
+
+        Company company = new Company();
+        company.setName(req.companyName());
+        company.setBusinessType(req.businessType());
+        companyRepository.save(company);
+
+        AppUser owner = new AppUser();
+        owner.setCompanyId(company.getId());
+        owner.setFullName(req.ownerName());
+        owner.setEmail(req.email());
+        owner.setPasswordHash(passwordEncoder.encode(req.password()));
+        owner.setRole(Role.OWNER);
+        userRepository.save(owner);
+
+        return company.getId();
+    }
+}
