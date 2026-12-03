@@ -1,5 +1,6 @@
 package com.mosaic.backend.auth;
 
+import com.mosaic.backend.common.RegisterCompanyRequest;
 import com.mosaic.backend.company.Company;
 import com.mosaic.backend.company.CompanyRepository;
 import com.mosaic.backend.user.AppUser;

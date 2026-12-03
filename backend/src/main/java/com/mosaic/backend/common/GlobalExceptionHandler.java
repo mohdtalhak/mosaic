@@ -28,4 +28,8 @@ public class GlobalExceptionHandler {
         String msg = first.map(f -> f.getField() + " " + f.getDefaultMessage()).orElse("Invalid request");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", msg));
     }
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, String>> notFound(ResourceNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+    }
 }
