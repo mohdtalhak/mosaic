@@ -5,6 +5,7 @@ import com.mosaic.backend.common.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mosaic.backend.lead.LeadRepository;
 
 import java.util.List;
 
@@ -16,6 +17,7 @@ public class PipelineStageService {
             List.of("New", "Contacted", "In progress", "Won", "Lost");
 
     private final PipelineStageRepository repository;
+    private final LeadRepository leadRepository;
 
     public List<StageResponse> list() {
         return repository.findByCompanyIdOrderBySortOrderAsc(TenantContext.get())
@@ -47,7 +49,11 @@ public class PipelineStageService {
 
     @Transactional
     public void delete(Long id) {
-        repository.delete(find(id));
+        PipelineStage s = find(id);
+        if (leadRepository.existsByCompanyIdAndStageId(s.getCompanyId(), s.getId())) {
+            throw new IllegalArgumentException("Move or delete the leads in this stage first");
+        }
+        repository.delete(s);
     }
 
     // Called when a company registers: it has no login yet, so the company id is passed in
