@@ -11,6 +11,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mosaic.backend.pipeline.PipelineStageService;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +21,7 @@ public class AuthService {
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final PipelineStageService pipelineStageService;
 
     @Transactional
     public Long registerCompany(RegisterCompanyRequest req) {
@@ -31,6 +33,7 @@ public class AuthService {
         company.setName(req.companyName());
         company.setBusinessType(req.businessType());
         companyRepository.save(company);
+        pipelineStageService.createDefaults(company.getId());
 
         AppUser owner = new AppUser();
         owner.setCompanyId(company.getId());
