@@ -7,4 +7,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     boolean existsByEmail(String email);
     Optional<AppUser> findByEmail(String email);
     boolean existsByIdAndCompanyId(Long id, Long companyId);
+    java.util.List<AppUser> findByCompanyIdOrderByCreatedAtAsc(Long companyId);
+    Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
 }
