@@ -14,4 +14,6 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     Optional<Lead> findByIdAndCompanyId(Long id, Long companyId);
 
     boolean existsByCompanyIdAndStageId(Long companyId, Long stageId);
+    
+    boolean existsByCompanyId(Long companyId);
 }
