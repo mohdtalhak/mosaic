@@ -7,5 +7,6 @@ public record RegisterCompanyRequest(
         String businessType,
         @NotBlank String ownerName,
         @Email @NotBlank String email,
-        @NotBlank @Size(min = 8) String password
+        @NotBlank @Size(min = 8) String password,
+        String blueprintCode
 ) {}

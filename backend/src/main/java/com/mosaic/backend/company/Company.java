@@ -22,4 +22,7 @@ public class Company {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
+
+    @Column(name = "blueprint_code")
+    private String blueprintCode;
 }

@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.pipeline.PipelineStageService;
+import com.mosaic.backend.blueprint.BlueprintService;
 
 @Service
 @RequiredArgsConstructor
@@ -22,18 +23,29 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final PipelineStageService pipelineStageService;
+    private final BlueprintService blueprintService;
 
     @Transactional
     public Long registerCompany(RegisterCompanyRequest req) {
         if (userRepository.existsByEmail(req.email())) {
             throw new IllegalArgumentException("Email already registered");
         }
+        String code = (req.blueprintCode() == null || req.blueprintCode().isBlank())
+                ? null : req.blueprintCode().trim();
+        if (code != null && !blueprintService.exists(code)) {
+            throw new IllegalArgumentException("Unknown blueprintCode");
+        }
 
         Company company = new Company();
         company.setName(req.companyName());
         company.setBusinessType(req.businessType());
         companyRepository.save(company);
-        pipelineStageService.createDefaults(company.getId());
+
+        if (code != null) {
+            blueprintService.applyToCompany(company.getId(), code);
+        } else {
+            pipelineStageService.createDefaults(company.getId());
+        }
 
         AppUser owner = new AppUser();
         owner.setCompanyId(company.getId());

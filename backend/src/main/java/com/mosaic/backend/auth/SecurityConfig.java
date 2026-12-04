@@ -33,6 +33,8 @@ public class SecurityConfig {
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/blueprints", "/api/blueprints/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/blueprints/*/apply").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/team", "/api/team/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers("/api/team", "/api/team/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/custom-fields", "/api/custom-fields/**").authenticated()
