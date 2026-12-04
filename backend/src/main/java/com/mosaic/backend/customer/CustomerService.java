@@ -5,6 +5,8 @@ import com.mosaic.backend.common.TenantContext;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mosaic.backend.customfield.CustomFieldValidator;
+import com.mosaic.backend.customfield.EntityType;
 
 import java.util.HashMap;
 import java.util.List;
@@ -14,6 +16,7 @@ import java.util.List;
 public class CustomerService {
 
     private final CustomerRepository repository;
+    private final CustomFieldValidator customFieldValidator;
 
     public List<CustomerResponse> list() {
         return repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get())
@@ -50,6 +53,7 @@ public class CustomerService {
     }
 
     private void apply(Customer c, CustomerRequest req) {
+        customFieldValidator.validate(EntityType.CUSTOMER, req.customData());
         c.setFullName(req.fullName());
         c.setEmail(req.email());
         c.setPhone(req.phone());

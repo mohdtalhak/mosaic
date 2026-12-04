@@ -9,6 +9,8 @@ import com.mosaic.backend.user.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mosaic.backend.customfield.CustomFieldValidator;
+import com.mosaic.backend.customfield.EntityType;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -24,6 +26,7 @@ public class LeadService {
     private final PipelineStageRepository stageRepository;
     private final AppUserRepository userRepository;
     private final CustomerRepository customerRepository;
+    private final CustomFieldValidator customFieldValidator;
 
     public List<LeadResponse> list(Long stageId) {
         Long companyId = TenantContext.get();
@@ -113,6 +116,7 @@ public class LeadService {
     }
 
     private void apply(Lead l, LeadRequest req) {
+        customFieldValidator.validate(EntityType.LEAD, req.customData());
         l.setFullName(req.fullName());
         l.setEmail(req.email());
         l.setPhone(req.phone());
