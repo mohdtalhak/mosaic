@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.customfield.CustomFieldValidator;
 import com.mosaic.backend.customfield.EntityType;
+import com.mosaic.backend.payment.PaymentRepository;
 
 import java.util.HashMap;
 import java.util.List;
@@ -17,6 +18,7 @@ public class CustomerService {
 
     private final CustomerRepository repository;
     private final CustomFieldValidator customFieldValidator;
+    private final PaymentRepository paymentRepository;
 
     public List<CustomerResponse> list() {
         return repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get())
@@ -44,7 +46,11 @@ public class CustomerService {
 
     @Transactional
     public void delete(Long id) {
-        repository.delete(find(id));
+        Customer c = find(id);
+        if (paymentRepository.existsByCompanyIdAndCustomerId(c.getCompanyId(), c.getId())) {
+            throw new IllegalArgumentException("This customer has payments and cannot be deleted");
+        }
+        repository.delete(c);
     }
 
     private Customer find(Long id) {
