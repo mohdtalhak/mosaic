@@ -11,4 +11,5 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByIdAndCompanyId(Long id, Long companyId);
     boolean existsByIdAndCompanyId(Long id, Long companyId);
+    long countByCompanyId(Long companyId);
 }
