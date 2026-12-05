@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import com.mosaic.backend.payment.PaymentRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,7 @@ public class LeadService {
     private final AppUserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final CustomFieldValidator customFieldValidator;
+    private final PaymentRepository paymentRepository;
 
     public List<LeadResponse> list(Long stageId) {
         Long companyId = TenantContext.get();
@@ -78,7 +80,11 @@ public class LeadService {
 
     @Transactional
     public void delete(Long id) {
-        leadRepository.delete(find(id));
+        Lead l = find(id);
+        if (paymentRepository.existsByCompanyIdAndLeadId(l.getCompanyId(), l.getId())) {
+            throw new IllegalArgumentException("This lead has payments and cannot be deleted");
+        }
+        leadRepository.delete(l);
     }
 
     private Lead find(Long id) {

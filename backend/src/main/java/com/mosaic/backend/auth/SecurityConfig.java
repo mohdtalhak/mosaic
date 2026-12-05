@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/team", "/api/team/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/custom-fields", "/api/custom-fields/**").authenticated()
                 .requestMatchers("/api/custom-fields", "/api/custom-fields/**").hasRole("OWNER")
+                .requestMatchers(HttpMethod.DELETE, "/api/payments/**").hasRole("OWNER")
+                .requestMatchers("/api/payments", "/api/payments/**").hasAnyRole("OWNER", "MANAGER")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(new JwtAuthFilter(jwtService),
