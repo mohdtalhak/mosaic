@@ -3,7 +3,10 @@ package com.mosaic.backend.lead;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import com.mosaic.backend.common.PageResult;
 
 import java.util.List;
 
@@ -15,9 +18,16 @@ public class LeadController {
     private final LeadService service;
 
     @GetMapping
-    public List<LeadResponse> list(@RequestParam(required = false) Long stageId,
-                                   @RequestParam(required = false) String q) {
-        return service.list(stageId, q);
+    public ResponseEntity<List<LeadResponse>> list(@RequestParam(required = false) Long stageId,
+                                                   @RequestParam(required = false) String q,
+                                                   @RequestParam(required = false) String sort,
+                                                   @RequestParam(required = false) String dir,
+                                                   @RequestParam(required = false) Integer page,
+                                                   @RequestParam(required = false) Integer size) {
+        PageResult<LeadResponse> result = service.list(stageId, q, sort, dir, page, size);
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(result.total()))
+                .body(result.items());
     }
 
     @GetMapping("/{id}")

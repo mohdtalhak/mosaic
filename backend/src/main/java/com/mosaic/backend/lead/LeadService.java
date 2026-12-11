@@ -22,6 +22,10 @@ import com.mosaic.backend.customer.CustomerResponse;
 import com.mosaic.backend.customfield.CustomFieldDefinition;
 import com.mosaic.backend.customfield.CustomFieldRepository;
 import java.util.function.Function;
+import com.mosaic.backend.common.PageResult;
+import com.mosaic.backend.common.PageUtil;
+import com.mosaic.backend.common.SearchUtil;
+import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -35,9 +39,11 @@ public class LeadService {
     private final PaymentRepository paymentRepository;
     private final CustomFieldRepository customFieldRepository;
 
-    public List<LeadResponse> list(Long stageId, String q) {
+    public PageResult<LeadResponse> list(Long stageId, String q, String sort, String dir,
+                                         Integer page, Integer size) {
+        PageUtil.checkSort(sort, dir);
         Long companyId = TenantContext.get();
-        String needle = com.mosaic.backend.common.SearchUtil.normalize(q);
+        String needle = SearchUtil.normalize(q);
         List<Lead> leads = (stageId == null)
                 ? leadRepository.findByCompanyIdOrderByCreatedAtDesc(companyId)
                 : leadRepository.findByCompanyIdAndStageIdOrderByCreatedAtDesc(companyId, stageId);
@@ -46,11 +52,20 @@ public class LeadService {
                 .findByCompanyIdOrderBySortOrderAsc(companyId).stream()
                 .collect(Collectors.toMap(PipelineStage::getId, PipelineStage::getName));
 
-        return leads.stream()
-                .filter(l -> needle == null || com.mosaic.backend.common.SearchUtil.matches(
-                        needle, l.getFullName(), l.getEmail(), l.getPhone()))
+        List<LeadResponse> all = leads.stream()
+                .filter(l -> needle == null || SearchUtil.matches(needle, l.getFullName(), l.getEmail(), l.getPhone()))
                 .map(l -> LeadResponse.from(l, stageNames.get(l.getStageId())))
                 .toList();
+        return PageUtil.paginate(sorted(all, sort, dir), page, size);
+    }
+
+    private List<LeadResponse> sorted(List<LeadResponse> list, String sort, String dir) {
+        boolean byName = "name".equalsIgnoreCase(sort);
+        Comparator<LeadResponse> cmp = byName
+                ? Comparator.comparing(LeadResponse::fullName, String.CASE_INSENSITIVE_ORDER)
+                : Comparator.comparing(LeadResponse::createdAt);
+        boolean asc = dir != null ? "asc".equalsIgnoreCase(dir) : byName;
+        return list.stream().sorted(asc ? cmp : cmp.reversed()).toList();
     }
 
     public LeadResponse get(Long id) {
