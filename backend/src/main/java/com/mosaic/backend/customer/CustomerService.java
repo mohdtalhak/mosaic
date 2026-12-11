@@ -8,9 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.customfield.CustomFieldValidator;
 import com.mosaic.backend.customfield.EntityType;
 import com.mosaic.backend.payment.PaymentRepository;
-
 import java.util.HashMap;
 import java.util.List;
+import com.mosaic.backend.common.PageResult;
+import com.mosaic.backend.common.PageUtil;
+import com.mosaic.backend.common.SearchUtil;
+import java.util.Comparator;
 
 @Service
 @RequiredArgsConstructor
@@ -20,13 +23,23 @@ public class CustomerService {
     private final CustomFieldValidator customFieldValidator;
     private final PaymentRepository paymentRepository;
 
-    public List<CustomerResponse> list(String q) {
-        String needle = com.mosaic.backend.common.SearchUtil.normalize(q);
-        return repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get()).stream()
-                .filter(c -> needle == null || com.mosaic.backend.common.SearchUtil.matches(
-                        needle, c.getFullName(), c.getEmail(), c.getPhone()))
+    public PageResult<CustomerResponse> list(String q, String sort, String dir, Integer page, Integer size) {
+        PageUtil.checkSort(sort, dir);
+        String needle = SearchUtil.normalize(q);
+        List<CustomerResponse> all = repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get()).stream()
+                .filter(c -> needle == null || SearchUtil.matches(needle, c.getFullName(), c.getEmail(), c.getPhone()))
                 .map(CustomerResponse::from)
                 .toList();
+        return PageUtil.paginate(sorted(all, sort, dir), page, size);
+    }
+
+    private List<CustomerResponse> sorted(List<CustomerResponse> list, String sort, String dir) {
+        boolean byName = "name".equalsIgnoreCase(sort);
+        Comparator<CustomerResponse> cmp = byName
+                ? Comparator.comparing(CustomerResponse::fullName, String.CASE_INSENSITIVE_ORDER)
+                : Comparator.comparing(CustomerResponse::createdAt);
+        boolean asc = dir != null ? "asc".equalsIgnoreCase(dir) : byName;   // name starts A-Z, created starts newest first
+        return list.stream().sorted(asc ? cmp : cmp.reversed()).toList();
     }
 
     public CustomerResponse get(Long id) {

@@ -4,6 +4,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
+import com.mosaic.backend.common.PageResult;
 
 import java.util.List;
 
@@ -15,8 +17,15 @@ public class CustomerController {
     private final CustomerService service;
 
     @GetMapping
-    public List<CustomerResponse> list(@RequestParam(required = false) String q) {
-        return service.list(q);
+    public ResponseEntity<List<CustomerResponse>> list(@RequestParam(required = false) String q,
+                                                       @RequestParam(required = false) String sort,
+                                                       @RequestParam(required = false) String dir,
+                                                       @RequestParam(required = false) Integer page,
+                                                       @RequestParam(required = false) Integer size) {
+        PageResult<CustomerResponse> result = service.list(q, sort, dir, page, size);
+        return ResponseEntity.ok()
+                .header("X-Total-Count", String.valueOf(result.total()))
+                .body(result.items());
     }
 
     @GetMapping("/{id}")
