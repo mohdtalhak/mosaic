@@ -20,9 +20,13 @@ public class CustomerService {
     private final CustomFieldValidator customFieldValidator;
     private final PaymentRepository paymentRepository;
 
-    public List<CustomerResponse> list() {
-        return repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get())
-                .stream().map(CustomerResponse::from).toList();
+    public List<CustomerResponse> list(String q) {
+        String needle = com.mosaic.backend.common.SearchUtil.normalize(q);
+        return repository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get()).stream()
+                .filter(c -> needle == null || com.mosaic.backend.common.SearchUtil.matches(
+                        needle, c.getFullName(), c.getEmail(), c.getPhone()))
+                .map(CustomerResponse::from)
+                .toList();
     }
 
     public CustomerResponse get(Long id) {

@@ -11,13 +11,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.customfield.CustomFieldValidator;
 import com.mosaic.backend.customfield.EntityType;
-
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import com.mosaic.backend.payment.PaymentRepository;
+import com.mosaic.backend.customer.Customer;
+import com.mosaic.backend.customer.CustomerResponse;
+import com.mosaic.backend.customfield.CustomFieldDefinition;
+import com.mosaic.backend.customfield.CustomFieldRepository;
+import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -29,9 +33,11 @@ public class LeadService {
     private final CustomerRepository customerRepository;
     private final CustomFieldValidator customFieldValidator;
     private final PaymentRepository paymentRepository;
+    private final CustomFieldRepository customFieldRepository;
 
-    public List<LeadResponse> list(Long stageId) {
+    public List<LeadResponse> list(Long stageId, String q) {
         Long companyId = TenantContext.get();
+        String needle = com.mosaic.backend.common.SearchUtil.normalize(q);
         List<Lead> leads = (stageId == null)
                 ? leadRepository.findByCompanyIdOrderByCreatedAtDesc(companyId)
                 : leadRepository.findByCompanyIdAndStageIdOrderByCreatedAtDesc(companyId, stageId);
@@ -41,6 +47,8 @@ public class LeadService {
                 .collect(Collectors.toMap(PipelineStage::getId, PipelineStage::getName));
 
         return leads.stream()
+                .filter(l -> needle == null || com.mosaic.backend.common.SearchUtil.matches(
+                        needle, l.getFullName(), l.getEmail(), l.getPhone()))
                 .map(l -> LeadResponse.from(l, stageNames.get(l.getStageId())))
                 .toList();
     }
@@ -132,4 +140,48 @@ public class LeadService {
         l.setCustomData(req.customData() != null ? req.customData() : new HashMap<>());
         l.setUpdatedAt(Instant.now());
     }
+
+    @Transactional
+    public ConvertLeadResponse convert(Long id, ConvertLeadRequest req) {
+        Lead l = find(id);
+        if (l.getCustomerId() != null) {
+            throw new IllegalArgumentException("Lead is already linked to a customer");
+        }
+        Long companyId = l.getCompanyId();
+
+        // carry over only the custom fields that exist for both leads and customers, with the same type
+        Map<String, CustomFieldDefinition> leadDefs = definitions(companyId, EntityType.LEAD);
+        Map<String, CustomFieldDefinition> customerDefs = definitions(companyId, EntityType.CUSTOMER);
+        Map<String, Object> carried = new HashMap<>();
+        l.getCustomData().forEach((key, value) -> {
+            CustomFieldDefinition from = leadDefs.get(key);
+            CustomFieldDefinition to = customerDefs.get(key);
+            if (from != null && to != null && from.getType() == to.getType()) {
+                carried.put(key, value);
+            }
+        });
+
+        Customer c = new Customer();
+        c.setCompanyId(companyId);
+        c.setFullName(l.getFullName());
+        c.setEmail(l.getEmail());
+        c.setPhone(l.getPhone());
+        c.setSource(l.getSource());
+        c.setCustomData(carried);
+        c = customerRepository.save(c);
+
+        l.setCustomerId(c.getId());
+        if (req != null && req.stageId() != null) {
+            l.setStageId(checkedStage(companyId, req.stageId()).getId());
+        }
+        l.setUpdatedAt(Instant.now());
+        leadRepository.save(l);
+        return new ConvertLeadResponse(CustomerResponse.from(c), toResponse(l));
+    }
+
+    private Map<String, CustomFieldDefinition> definitions(Long companyId, EntityType type) {
+        return customFieldRepository.findByCompanyIdAndEntityTypeOrderByIdAsc(companyId, type).stream()
+                .collect(Collectors.toMap(CustomFieldDefinition::getFieldKey, Function.identity()));
+    }
+
 }
