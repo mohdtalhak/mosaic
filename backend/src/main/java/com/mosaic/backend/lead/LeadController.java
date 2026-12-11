@@ -15,8 +15,9 @@ public class LeadController {
     private final LeadService service;
 
     @GetMapping
-    public List<LeadResponse> list(@RequestParam(required = false) Long stageId) {
-        return service.list(stageId);
+    public List<LeadResponse> list(@RequestParam(required = false) Long stageId,
+                                   @RequestParam(required = false) String q) {
+        return service.list(stageId, q);
     }
 
     @GetMapping("/{id}")
@@ -28,6 +29,12 @@ public class LeadController {
     @ResponseStatus(HttpStatus.CREATED)
     public LeadResponse create(@Valid @RequestBody LeadRequest req) {
         return service.create(req);
+    }
+
+    @PostMapping("/{id}/convert")
+    public ConvertLeadResponse convert(@PathVariable Long id,
+                                       @RequestBody(required = false) ConvertLeadRequest req) {
+        return service.convert(id, req);
     }
 
     @PutMapping("/{id}")

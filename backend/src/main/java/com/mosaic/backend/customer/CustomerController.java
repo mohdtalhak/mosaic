@@ -15,8 +15,8 @@ public class CustomerController {
     private final CustomerService service;
 
     @GetMapping
-    public List<CustomerResponse> list() {
-        return service.list();
+    public List<CustomerResponse> list(@RequestParam(required = false) String q) {
+        return service.list(q);
     }
 
     @GetMapping("/{id}")
