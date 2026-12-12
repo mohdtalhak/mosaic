@@ -11,11 +11,14 @@ import com.mosaic.backend.pipeline.PipelineStageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.mosaic.backend.workflow.AssignTarget;
+import com.mosaic.backend.workflow.WorkflowRule;
+import com.mosaic.backend.workflow.WorkflowRuleRepository;
+import com.mosaic.backend.workflow.WorkflowTrigger;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +29,7 @@ public class BlueprintService {
     private final CustomFieldRepository fieldRepository;
     private final LeadRepository leadRepository;
     private final CompanyRepository companyRepository;
+    private final WorkflowRuleRepository ruleRepository;
 
     public List<BlueprintResponse> list() {
         return blueprintRepository.findAllByOrderByNameAsc().stream()
@@ -97,6 +101,36 @@ public class BlueprintService {
             fieldRepository.save(d);
             fieldsAdded++;
         }
+                // 2b) Workflow rules: add the ones this company doesn't have yet
+        List<Map<String, Object>> workflows =
+                (List<Map<String, Object>>) def.getOrDefault("workflows", List.of());
+        Map<String, Long> stageIds = stageRepository.findByCompanyIdOrderBySortOrderAsc(companyId).stream()
+                .collect(Collectors.toMap(st -> st.getName().toLowerCase(), PipelineStage::getId, (a, b) -> a));
+        int rulesAdded = 0;
+        for (Map<String, Object> w : workflows) {
+            String ruleName = (String) w.get("name");
+            if (ruleRepository.existsByCompanyIdAndName(companyId, ruleName)) {
+                continue;
+            }
+            WorkflowTrigger trigger = WorkflowTrigger.valueOf((String) w.get("trigger"));
+            Long triggerStageId = null;
+            if (trigger == WorkflowTrigger.LEAD_STAGE_CHANGED) {
+                triggerStageId = stageIds.get(((String) w.get("stage")).toLowerCase());
+                if (triggerStageId == null) {
+                    continue;   // the company has no such stage, so skip this rule
+                }
+            }
+            WorkflowRule rule = new WorkflowRule();
+            rule.setCompanyId(companyId);
+            rule.setName(ruleName);
+            rule.setTriggerType(trigger);
+            rule.setTriggerStageId(triggerStageId);
+            rule.setTaskTitle((String) w.get("taskTitle"));
+            rule.setDueInDays(((Number) w.getOrDefault("dueInDays", 1)).intValue());
+            rule.setAssignTo(AssignTarget.valueOf((String) w.getOrDefault("assignTo", "LEAD_ASSIGNEE")));
+            ruleRepository.save(rule);
+            rulesAdded++;
+        }
 
         // 3) Remember which template this company uses
         Company company = companyRepository.findById(companyId)
@@ -104,7 +138,7 @@ public class BlueprintService {
         company.setBlueprintCode(code);
         companyRepository.save(company);
 
-        return new ApplyResult(code, replaced, stagesAdded, fieldsAdded);
+        return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded);
     }
 
     private Blueprint find(String code) {
