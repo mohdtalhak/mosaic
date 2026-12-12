@@ -26,6 +26,7 @@ import com.mosaic.backend.common.PageResult;
 import com.mosaic.backend.common.PageUtil;
 import com.mosaic.backend.common.SearchUtil;
 import java.util.Comparator;
+import com.mosaic.backend.workflow.WorkflowEngine;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +39,7 @@ public class LeadService {
     private final CustomFieldValidator customFieldValidator;
     private final PaymentRepository paymentRepository;
     private final CustomFieldRepository customFieldRepository;
+    private final WorkflowEngine workflowEngine;
 
     public PageResult<LeadResponse> list(Long stageId, String q, String sort, String dir,
                                          Integer page, Integer size) {
@@ -82,7 +84,9 @@ public class LeadService {
         l.setStageId(req.stageId() != null ? checkedStage(companyId, req.stageId()).getId()
                                            : firstStage(companyId).getId());
         apply(l, req);
-        return toResponse(leadRepository.save(l));
+        Lead saved = leadRepository.save(l);
+        workflowEngine.leadCreated(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -96,9 +100,14 @@ public class LeadService {
     @Transactional
     public LeadResponse move(Long id, MoveLeadRequest req) {
         Lead l = find(id);
+        Long oldStageId = l.getStageId();
         l.setStageId(checkedStage(l.getCompanyId(), req.stageId()).getId());
         l.setUpdatedAt(Instant.now());
-        return toResponse(leadRepository.save(l));
+        Lead saved = leadRepository.save(l);
+        if (!oldStageId.equals(saved.getStageId())) {
+            workflowEngine.leadMovedTo(saved, saved.getStageId());
+        }
+        return toResponse(saved);
     }
 
     @Transactional
@@ -163,6 +172,7 @@ public class LeadService {
             throw new IllegalArgumentException("Lead is already linked to a customer");
         }
         Long companyId = l.getCompanyId();
+        Long previousStageId = l.getStageId();
 
         // carry over only the custom fields that exist for both leads and customers, with the same type
         Map<String, CustomFieldDefinition> leadDefs = definitions(companyId, EntityType.LEAD);
@@ -191,6 +201,9 @@ public class LeadService {
         }
         l.setUpdatedAt(Instant.now());
         leadRepository.save(l);
+        if (!previousStageId.equals(l.getStageId())) {
+            workflowEngine.leadMovedTo(l, l.getStageId());
+        }
         return new ConvertLeadResponse(CustomerResponse.from(c), toResponse(l));
     }
 

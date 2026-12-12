@@ -46,6 +46,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/blueprints/*/apply").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/team", "/api/team/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers("/api/team", "/api/team/**").hasRole("OWNER")
+                .requestMatchers(HttpMethod.GET, "/api/workflows", "/api/workflows/**").hasAnyRole("OWNER", "MANAGER")
+                .requestMatchers("/api/workflows", "/api/workflows/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/custom-fields", "/api/custom-fields/**").authenticated()
                 .requestMatchers("/api/custom-fields", "/api/custom-fields/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.DELETE, "/api/payments/**").hasRole("OWNER")

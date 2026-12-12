@@ -9,4 +9,5 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     boolean existsByIdAndCompanyId(Long id, Long companyId);
     java.util.List<AppUser> findByCompanyIdOrderByCreatedAtAsc(Long companyId);
     Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
+    Optional<AppUser> findFirstByCompanyIdAndRoleOrderByIdAsc(Long companyId, Role role);
 }
