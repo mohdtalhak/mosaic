@@ -14,6 +14,8 @@ import com.mosaic.backend.common.PageResult;
 import com.mosaic.backend.common.PageUtil;
 import com.mosaic.backend.common.SearchUtil;
 import java.util.Comparator;
+import com.mosaic.backend.activity.ActivityService;
+import com.mosaic.backend.activity.ActivityType;
 
 @Service
 @RequiredArgsConstructor
@@ -22,6 +24,7 @@ public class CustomerService {
     private final CustomerRepository repository;
     private final CustomFieldValidator customFieldValidator;
     private final PaymentRepository paymentRepository;
+    private final ActivityService activityService;
 
     public PageResult<CustomerResponse> list(String q, String sort, String dir, Integer page, Integer size) {
         PageUtil.checkSort(sort, dir);
@@ -51,7 +54,10 @@ public class CustomerService {
         Customer c = new Customer();
         c.setCompanyId(TenantContext.get());   // taken from the token, never from the request
         apply(c, req);
-        return CustomerResponse.from(repository.save(c));
+        Customer saved = repository.save(c);
+        activityService.logForCustomer(saved.getCompanyId(), saved.getId(),
+                ActivityType.CREATED, "Customer created");
+        return CustomerResponse.from(saved);
     }
 
     @Transactional

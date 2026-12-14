@@ -27,6 +27,8 @@ import com.mosaic.backend.common.PageUtil;
 import com.mosaic.backend.common.SearchUtil;
 import java.util.Comparator;
 import com.mosaic.backend.workflow.WorkflowEngine;
+import com.mosaic.backend.activity.ActivityService;
+import com.mosaic.backend.activity.ActivityType;
 
 @Service
 @RequiredArgsConstructor
@@ -40,6 +42,7 @@ public class LeadService {
     private final PaymentRepository paymentRepository;
     private final CustomFieldRepository customFieldRepository;
     private final WorkflowEngine workflowEngine;
+    private final ActivityService activityService;
 
     public PageResult<LeadResponse> list(Long stageId, String q, String sort, String dir,
                                          Integer page, Integer size) {
@@ -74,6 +77,11 @@ public class LeadService {
         return toResponse(find(id));
     }
 
+    private String stageName(Long companyId, Long stageId) {
+        return stageRepository.findByIdAndCompanyId(stageId, companyId)
+                .map(PipelineStage::getName).orElse("?");
+    }
+
     @Transactional
     public LeadResponse create(LeadRequest req) {
         Long companyId = TenantContext.get();
@@ -85,6 +93,7 @@ public class LeadService {
                                            : firstStage(companyId).getId());
         apply(l, req);
         Lead saved = leadRepository.save(l);
+        activityService.logForLead(saved, ActivityType.CREATED, "Lead created");
         workflowEngine.leadCreated(saved);
         return toResponse(saved);
     }
@@ -105,6 +114,9 @@ public class LeadService {
         l.setUpdatedAt(Instant.now());
         Lead saved = leadRepository.save(l);
         if (!oldStageId.equals(saved.getStageId())) {
+            activityService.logForLead(saved, ActivityType.STAGE_CHANGED,
+                    "Moved from " + stageName(saved.getCompanyId(), oldStageId)
+                            + " to " + stageName(saved.getCompanyId(), saved.getStageId()));
             workflowEngine.leadMovedTo(saved, saved.getStageId());
         }
         return toResponse(saved);
@@ -201,6 +213,14 @@ public class LeadService {
         }
         l.setUpdatedAt(Instant.now());
         leadRepository.save(l);
+        activityService.logForLead(l, ActivityType.CONVERTED, "Converted to customer " + c.getFullName());
+        activityService.logForCustomer(companyId, c.getId(), ActivityType.CREATED,
+                "Created from lead " + l.getFullName());
+        if (!previousStageId.equals(l.getStageId())) {
+            activityService.logForLead(l, ActivityType.STAGE_CHANGED,
+                    "Moved from " + stageName(companyId, previousStageId)
+                            + " to " + stageName(companyId, l.getStageId()));
+        }
         if (!previousStageId.equals(l.getStageId())) {
             workflowEngine.leadMovedTo(l, l.getStageId());
         }

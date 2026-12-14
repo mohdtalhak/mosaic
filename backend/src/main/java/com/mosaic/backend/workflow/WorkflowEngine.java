@@ -8,10 +8,10 @@ import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import com.mosaic.backend.activity.ActivityService;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +20,7 @@ public class WorkflowEngine {
     private final WorkflowRuleRepository ruleRepository;
     private final TaskRepository taskRepository;
     private final AppUserRepository userRepository;
+    private final ActivityService activityService;
 
     public void leadCreated(Lead lead) {
         run(lead, WorkflowTrigger.LEAD_CREATED, null);
@@ -52,6 +53,7 @@ public class WorkflowEngine {
             t.setLeadId(lead.getId());
             t.setAssignedUserId(assignee(rule, lead, ownerId));
             taskRepository.save(t);
+            activityService.logAutomation(lead, "Automation created a task: " + t.getTitle());
         }
     }
 
