@@ -11,6 +11,9 @@ import com.mosaic.backend.pipeline.PipelineStageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -136,6 +139,14 @@ public class BlueprintService {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company not found"));
         company.setBlueprintCode(code);
+        List<String> templateModules = (List<String>) def.get("modules");
+        if (templateModules != null) {
+            company.setModules(new ArrayList<>(templateModules));
+        }
+        Map<String, String> templateLabels = (Map<String, String>) def.get("labels");
+        if (templateLabels != null) {
+            company.setLabels(new HashMap<>(templateLabels));
+        }
         companyRepository.save(company);
 
         return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded);
