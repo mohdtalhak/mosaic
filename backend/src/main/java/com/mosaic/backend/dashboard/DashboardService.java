@@ -14,7 +14,7 @@ import com.mosaic.backend.task.TaskRepository;
 import com.mosaic.backend.task.TaskStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-
+import com.mosaic.backend.company.CompanyRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -31,6 +31,7 @@ public class DashboardService {
     private final CustomerRepository customerRepository;
     private final TaskRepository taskRepository;
     private final PaymentService paymentService;
+    private final CompanyRepository companyRepository;
 
     public DashboardResponse get(Long currentUserId, boolean salesperson) {
         Long companyId = TenantContext.get();
@@ -58,11 +59,13 @@ public class DashboardService {
                 .filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(today)).count();
         long dueToday = openTasks.stream()
                 .filter(t -> t.getDueDate() != null && t.getDueDate().isEqual(today)).count();
+        boolean paymentsOn = companyRepository.findById(companyId)
+                .map(c -> c.getModules().contains("PAYMENTS")).orElse(false);
 
         return new DashboardResponse(
                 new LeadStats(leads.size(), newThisWeek, notTouched, byStage),
                 customerRepository.countByCompanyId(companyId),
                 new TaskStats(openTasks.size(), overdue, dueToday),
-                salesperson ? null : paymentService.summary());
+                (salesperson || !paymentsOn) ? null : paymentService.summary());
     }
 }
