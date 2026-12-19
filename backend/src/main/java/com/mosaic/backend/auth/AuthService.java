@@ -41,12 +41,6 @@ public class AuthService {
         company.setBusinessType(req.businessType());
         companyRepository.save(company);
 
-        if (code != null) {
-            blueprintService.applyToCompany(company.getId(), code);
-        } else {
-            pipelineStageService.createDefaults(company.getId());
-        }
-
         AppUser owner = new AppUser();
         owner.setCompanyId(company.getId());
         owner.setFullName(req.ownerName());
@@ -55,9 +49,13 @@ public class AuthService {
         owner.setRole(Role.OWNER);
         userRepository.save(owner);
 
+        if (code != null) {
+            blueprintService.applyToCompany(company.getId(), code, Boolean.TRUE.equals(req.sampleData()));
+        } else {
+            pipelineStageService.createDefaults(company.getId());
+        }
         return company.getId();
     }
-
     public LoginResponse login(LoginRequest req) {
         AppUser user = userRepository.findByEmail(req.email())
                 .filter(AppUser::isActive)

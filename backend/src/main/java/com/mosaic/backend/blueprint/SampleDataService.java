@@ -1,0 +1,185 @@
+package com.mosaic.backend.blueprint;
+
+import com.mosaic.backend.activity.Activity;
+import com.mosaic.backend.activity.ActivityRepository;
+import com.mosaic.backend.activity.ActivityType;
+import com.mosaic.backend.customer.Customer;
+import com.mosaic.backend.customer.CustomerRepository;
+import com.mosaic.backend.lead.Lead;
+import com.mosaic.backend.lead.LeadRepository;
+import com.mosaic.backend.payment.Payment;
+import com.mosaic.backend.payment.PaymentMethod;
+import com.mosaic.backend.payment.PaymentRepository;
+import com.mosaic.backend.payment.PaymentStatus;
+import com.mosaic.backend.pipeline.PipelineStage;
+import com.mosaic.backend.pipeline.PipelineStageRepository;
+import com.mosaic.backend.task.Task;
+import com.mosaic.backend.task.TaskRepository;
+import com.mosaic.backend.task.TaskStatus;
+import com.mosaic.backend.user.AppUser;
+import com.mosaic.backend.user.AppUserRepository;
+import com.mosaic.backend.user.Role;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+public class SampleDataService {
+
+    private final LeadRepository leadRepository;
+    private final CustomerRepository customerRepository;
+    private final PipelineStageRepository stageRepository;
+    private final TaskRepository taskRepository;
+    private final PaymentRepository paymentRepository;
+    private final ActivityRepository activityRepository;
+    private final AppUserRepository userRepository;
+
+    // Returns true if demo records were created. A company that already has data is left alone.
+    @Transactional
+    public boolean load(Long companyId, Map<String, Object> sample) {
+        if (sample == null
+                || leadRepository.existsByCompanyId(companyId)
+                || customerRepository.countByCompanyId(companyId) > 0) {
+            return false;
+        }
+        List<PipelineStage> stages = stageRepository.findByCompanyIdOrderBySortOrderAsc(companyId);
+        if (stages.isEmpty()) {
+            return false;
+        }
+        Long ownerId = userRepository.findFirstByCompanyIdAndRoleOrderByIdAsc(companyId, Role.OWNER)
+                .map(AppUser::getId).orElse(null);
+        PipelineStage firstStage = stages.get(0);
+        Map<String, PipelineStage> stageByName = new HashMap<>();
+        for (PipelineStage s : stages) {
+            stageByName.put(s.getName().toLowerCase(), s);
+        }
+        Instant now = Instant.now();
+
+        Map<String, Long> customerIds = new HashMap<>();
+        for (Map<String, Object> m : items(sample, "customers")) {
+            Customer c = new Customer();
+            c.setCompanyId(companyId);
+            c.setFullName(str(m, "name"));
+            c.setEmail(str(m, "email"));
+            c.setPhone(str(m, "phone"));
+            c.setSource(str(m, "source"));
+            c.setCustomData(custom(m));
+            c.setCreatedAt(now.minus(num(m, "daysAgo", 5), ChronoUnit.DAYS));
+            c = customerRepository.save(c);
+            customerIds.put(c.getFullName(), c.getId());
+            activity(companyId, null, c.getId(), ActivityType.CREATED, "Customer created",
+                    ownerId, c.getCreatedAt());
+        }
+
+        Map<String, Long> leadIds = new HashMap<>();
+        for (Map<String, Object> m : items(sample, "leads")) {
+            PipelineStage stage = stageByName.getOrDefault(
+                    String.valueOf(m.get("stage")).toLowerCase(), firstStage);
+            int created = num(m, "daysAgo", 1);
+            int touched = num(m, "touchedDaysAgo", created);
+
+            Lead l = new Lead();
+            l.setCompanyId(companyId);
+            l.setFullName(str(m, "name"));
+            l.setEmail(str(m, "email"));
+            l.setPhone(str(m, "phone"));
+            l.setSource(str(m, "source"));
+            l.setStageId(stage.getId());
+            l.setAssignedUserId(ownerId);
+            l.setCustomerId(customerIds.get(str(m, "customer")));
+            l.setCustomData(custom(m));
+            l.setCreatedAt(now.minus(created, ChronoUnit.DAYS));
+            l.setUpdatedAt(now.minus(touched, ChronoUnit.DAYS));
+            l = leadRepository.save(l);
+            leadIds.put(l.getFullName(), l.getId());
+
+            activity(companyId, l.getId(), null, ActivityType.CREATED, "Lead created",
+                    ownerId, l.getCreatedAt());
+            String note = str(m, "note");
+            if (note != null) {
+                activity(companyId, l.getId(), null, ActivityType.NOTE, note,
+                        ownerId, l.getCreatedAt().plus(10, ChronoUnit.MINUTES));
+            }
+            if (!stage.getId().equals(firstStage.getId())) {
+                activity(companyId, l.getId(), null, ActivityType.STAGE_CHANGED,
+                        "Moved from " + firstStage.getName() + " to " + stage.getName(),
+                        ownerId, l.getUpdatedAt());
+            }
+        }
+
+        for (Map<String, Object> m : items(sample, "tasks")) {
+            Task t = new Task();
+            t.setCompanyId(companyId);
+            t.setTitle(str(m, "title"));
+            t.setDueDate(LocalDate.now().plusDays(num(m, "dueInDays", 1)));
+            t.setStatus("DONE".equalsIgnoreCase(str(m, "status")) ? TaskStatus.DONE : TaskStatus.OPEN);
+            t.setAssignedUserId(ownerId);
+            t.setLeadId(leadIds.get(str(m, "lead")));
+            t.setCreatedBy(ownerId);
+            taskRepository.save(t);
+        }
+
+        for (Map<String, Object> m : items(sample, "payments")) {
+            Payment p = new Payment();
+            p.setCompanyId(companyId);
+            p.setCustomerId(customerIds.get(str(m, "customer")));
+            p.setLeadId(leadIds.get(str(m, "lead")));
+            p.setAmount(new BigDecimal(String.valueOf(m.get("amount"))));
+            p.setNote(str(m, "note"));
+            p.setCreatedBy(ownerId);
+            if ("RECEIVED".equalsIgnoreCase(str(m, "status"))) {
+                p.setStatus(PaymentStatus.RECEIVED);
+                p.setMethod(PaymentMethod.valueOf(str(m, "method")));
+                p.setPaidDate(LocalDate.now().minusDays(num(m, "paidDaysAgo", 0)));
+            } else {
+                p.setStatus(PaymentStatus.PENDING);
+                p.setDueDate(LocalDate.now().plusDays(num(m, "dueInDays", 7)));
+            }
+            paymentRepository.save(p);
+        }
+        return true;
+    }
+
+    private void activity(Long companyId, Long leadId, Long customerId, ActivityType type,
+                          String content, Long userId, Instant at) {
+        Activity a = new Activity();
+        a.setCompanyId(companyId);
+        a.setLeadId(leadId);
+        a.setCustomerId(customerId);
+        a.setType(type);
+        a.setContent(content);
+        a.setCreatedBy(userId);
+        a.setCreatedAt(at);
+        activityRepository.save(a);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> items(Map<String, Object> sample, String key) {
+        Object value = sample.get(key);
+        return value == null ? List.of() : (List<Map<String, Object>>) value;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> custom(Map<String, Object> m) {
+        Object value = m.get("custom");
+        return value == null ? new HashMap<>() : new HashMap<>((Map<String, Object>) value);
+    }
+
+    private static String str(Map<String, Object> m, String key) {
+        Object value = m.get(key);
+        return value == null ? null : value.toString();
+    }
+
+    private static int num(Map<String, Object> m, String key, int fallback) {
+        return m.get(key) instanceof Number n ? n.intValue() : fallback;
+    }
+}

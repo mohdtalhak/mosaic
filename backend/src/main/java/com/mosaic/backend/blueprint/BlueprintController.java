@@ -23,7 +23,8 @@ public class BlueprintController {
     }
 
     @PostMapping("/{code}/apply")
-    public ApplyResult apply(@PathVariable String code) {
-        return service.apply(code);
+    public ApplyResult apply(@PathVariable String code,
+                             @RequestParam(defaultValue = "false") boolean sampleData) {
+        return service.apply(code, sampleData);
     }
 }
