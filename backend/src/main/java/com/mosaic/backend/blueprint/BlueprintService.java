@@ -11,7 +11,6 @@ import com.mosaic.backend.pipeline.PipelineStageRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +32,7 @@ public class BlueprintService {
     private final LeadRepository leadRepository;
     private final CompanyRepository companyRepository;
     private final WorkflowRuleRepository ruleRepository;
+    private final SampleDataService sampleDataService;
 
     public List<BlueprintResponse> list() {
         return blueprintRepository.findAllByOrderByNameAsc().stream()
@@ -48,14 +48,14 @@ public class BlueprintService {
     }
 
     @Transactional
-    public ApplyResult apply(String code) {
-        return applyToCompany(TenantContext.get(), code);
+    public ApplyResult apply(String code, boolean sampleData) {
+        return applyToCompany(TenantContext.get(), code, sampleData);
     }
 
     // The company id is passed in because registration has no login (no TenantContext) yet
     @Transactional
     @SuppressWarnings("unchecked")
-    public ApplyResult applyToCompany(Long companyId, String code) {
+    public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData)  {
         Blueprint bp = find(code);
         Map<String, Object> def = bp.getDefinition();
         List<String> stageNames = (List<String>) def.getOrDefault("stages", List.of());
@@ -149,7 +149,9 @@ public class BlueprintService {
         }
         companyRepository.save(company);
 
-        return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded);
+        boolean sampleLoaded = sampleData
+                && sampleDataService.load(companyId, (Map<String, Object>) def.get("sample"));
+        return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded, sampleLoaded);
     }
 
     private Blueprint find(String code) {
