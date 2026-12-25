@@ -4,6 +4,7 @@ import com.mosaic.backend.common.TenantEntity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
+import java.time.Instant;
 
 @Entity
 @Table(name = "app_user")
@@ -25,4 +26,7 @@ public class AppUser extends TenantEntity {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
 }

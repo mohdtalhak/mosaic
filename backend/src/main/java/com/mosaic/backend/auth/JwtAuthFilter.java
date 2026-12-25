@@ -1,8 +1,9 @@
 package com.mosaic.backend.auth;
 
 import com.mosaic.backend.common.TenantContext;
+import com.mosaic.backend.user.AppUser;
+import com.mosaic.backend.user.AppUserRepository;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,12 +15,16 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
 
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final AppUserRepository userRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -29,17 +34,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             if (header != null && header.startsWith("Bearer ")) {
                 Claims claims = jwtService.parse(header.substring(7));
-                Long companyId = ((Number) claims.get("companyId")).longValue();
-                String role = claims.get("role", String.class);
+                Long userId = Long.valueOf(claims.getSubject());
+                Long tokenCompanyId = ((Number) claims.get("companyId")).longValue();
 
-                TenantContext.set(companyId);
-                var auth = new UsernamePasswordAuthenticationToken(
-                        Long.valueOf(claims.getSubject()), null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                // The token only says who the user claims to be. The database decides if that is still true.
+                AppUser user = userRepository.findById(userId).orElse(null);
+                if (isStillValid(user, tokenCompanyId, claims)) {
+                    TenantContext.set(user.getCompanyId());
+                    var auth = new UsernamePasswordAuthenticationToken(
+                            user.getId(), null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                    SecurityContextHolder.getContext().setAuthentication(auth);
+                }
             }
-        } catch (JwtException | IllegalArgumentException e) {
-            SecurityContextHolder.clearContext();
+        } catch (RuntimeException e) {
+            SecurityContextHolder.clearContext();   // any bad token means "not logged in"
         }
 
         try {
@@ -47,5 +56,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    private boolean isStillValid(AppUser user, Long tokenCompanyId, Claims claims) {
+        if (user == null || !user.isActive() || !user.getCompanyId().equals(tokenCompanyId)) {
+            return false;
+        }
+        Instant changedAt = user.getPasswordChangedAt();
+        if (changedAt == null) {
+            return true;
+        }
+        Date issuedAt = claims.getIssuedAt();      // tokens are stamped in whole seconds
+        return issuedAt != null && !issuedAt.toInstant().isBefore(changedAt.truncatedTo(ChronoUnit.SECONDS));
     }
 }

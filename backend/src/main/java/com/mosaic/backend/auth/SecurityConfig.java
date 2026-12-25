@@ -18,12 +18,14 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
+import com.mosaic.backend.user.AppUserRepository;
 
 @Configuration
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtService jwtService;
+    private final AppUserRepository userRepository;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -55,7 +57,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(new JwtAuthFilter(jwtService),
+            .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
                 UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

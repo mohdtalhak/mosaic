@@ -1,11 +1,12 @@
 package com.mosaic.backend.auth;
 
+import com.mosaic.backend.common.RegisterCompanyRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.*;
-
-import com.mosaic.backend.common.RegisterCompanyRequest;
 
 import java.util.Map;
 
@@ -15,6 +16,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final LoginAttemptService attempts;
 
     @PostMapping("/register-company")
     @ResponseStatus(HttpStatus.CREATED)
@@ -24,7 +26,16 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest req) {
-        return authService.login(req);
+    public LoginResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
+        String key = http.getRemoteAddr() + "|" + req.email().trim().toLowerCase();
+        attempts.checkAllowed(key);
+        try {
+            LoginResponse response = authService.login(req);
+            attempts.reset(key);
+            return response;
+        } catch (BadCredentialsException e) {
+            attempts.recordFailure(key);
+            throw e;
+        }
     }
 }

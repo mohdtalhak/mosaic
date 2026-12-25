@@ -40,4 +40,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of("error", "Malformed or incomplete JSON request"));
     }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<Map<String, String>> tooMany(TooManyRequestsException e) {
+        long minutes = (e.getRetryAfterSeconds() + 59) / 60;
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(e.getRetryAfterSeconds()))
+                .body(Map.of("error", "Too many failed attempts. Try again in " + minutes + " minute(s)"));
+    }
 }
