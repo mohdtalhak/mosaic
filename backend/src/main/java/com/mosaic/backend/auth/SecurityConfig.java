@@ -57,6 +57,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")
                                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
                 .requestMatchers("/api/admin/**").permitAll()   // protected by the X-Admin-Key header instead
+                .requestMatchers("/api/requests", "/api/requests/**").hasRole("OWNER")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
@@ -68,6 +69,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(
             @Value("${mosaic.cors.allowed-origins}") List<String> origins) {
         CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Admin-Key"));
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));

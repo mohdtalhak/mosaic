@@ -24,7 +24,8 @@ public class BlueprintController {
 
     @PostMapping("/{code}/apply")
     public ApplyResult apply(@PathVariable String code,
-                             @RequestParam(defaultValue = "false") boolean sampleData) {
-        return service.apply(code, sampleData);
+                             @RequestParam(defaultValue = "false") boolean sampleData,
+                             @RequestBody(required = false) Personalization personalization) {
+        return service.apply(code, sampleData, personalization);
     }
 }

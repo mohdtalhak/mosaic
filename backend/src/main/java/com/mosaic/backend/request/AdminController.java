@@ -1,5 +1,6 @@
 package com.mosaic.backend.request;
 
+import com.mosaic.backend.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -7,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +21,7 @@ public class AdminController {
     private static final Set<String> STATUSES = Set.of("NEW", "IN_PROGRESS", "DONE", "REJECTED");
 
     private final TemplateRequestRepository repository;
+    private final NotificationService notificationService;
 
     @Value("${mosaic.admin.key:}")
     private String adminKey;
@@ -32,6 +35,7 @@ public class AdminController {
                 : repository.findByStatusOrderByCreatedAtDesc(status.toUpperCase());
     }
 
+    // body: { "status": "DONE", "reply": "optional message the client will see" }
     @PatchMapping("/template-requests/{id}/status")
     public TemplateRequest setStatus(@RequestHeader(value = "X-Admin-Key", required = false) String key,
                                      @PathVariable Long id,
@@ -41,10 +45,27 @@ public class AdminController {
         if (!STATUSES.contains(status)) {
             throw new IllegalArgumentException("status must be one of " + STATUSES);
         }
+        String reply = body.get("reply");
+        if (reply != null && reply.length() > 1000) {
+            throw new IllegalArgumentException("reply is too long (max 1000 characters)");
+        }
         TemplateRequest r = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         r.setStatus(status);
-        return repository.save(r);
+        if (reply != null && !reply.isBlank()) {
+            r.setAdminReply(reply.trim());
+        }
+        r.setUpdatedAt(Instant.now());
+        TemplateRequest saved = repository.save(r);
+
+        // Only registered companies have an account to notify; visitors get our email reply
+        if (saved.getCompanyId() != null && !"NEW".equals(status)) {
+            String msg = "Your request (" + saved.getBusinessType() + ") is now "
+                    + status.replace('_', ' ').toLowerCase() + "."
+                    + (saved.getAdminReply() != null ? " " + saved.getAdminReply() : "");
+            notificationService.create(saved.getCompanyId(), msg);
+        }
+        return saved;
     }
 
     private void check(String provided) {
