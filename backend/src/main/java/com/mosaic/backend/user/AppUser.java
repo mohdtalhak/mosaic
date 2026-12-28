@@ -29,4 +29,10 @@ public class AppUser extends TenantEntity {
 
     @Column(name = "password_changed_at")
     private Instant passwordChangedAt;
+
+    @Column(name = "google_sub")
+    private String googleSub;
+
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified;
 }

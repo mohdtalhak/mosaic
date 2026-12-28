@@ -10,4 +10,5 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     java.util.List<AppUser> findByCompanyIdOrderByCreatedAtAsc(Long companyId);
     Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
     Optional<AppUser> findFirstByCompanyIdAndRoleOrderByIdAsc(Long companyId, Role role);
+    Optional<AppUser> findByEmailIgnoreCase(String email);
 }
