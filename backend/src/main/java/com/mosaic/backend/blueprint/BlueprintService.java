@@ -21,6 +21,7 @@ import com.mosaic.backend.workflow.AssignTarget;
 import com.mosaic.backend.workflow.WorkflowRule;
 import com.mosaic.backend.workflow.WorkflowRuleRepository;
 import com.mosaic.backend.workflow.WorkflowTrigger;
+import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -52,12 +53,21 @@ public class BlueprintService {
         return applyToCompany(TenantContext.get(), code, sampleData);
     }
 
+    @Transactional
+    public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData) {
+        return applyToCompany(companyId, code, sampleData, null);
+    }
+
     // The company id is passed in because registration has no login (no TenantContext) yet
     @Transactional
     @SuppressWarnings("unchecked")
-    public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData)  {
+    public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData,
+                                      Personalization personalization) {
         Blueprint bp = find(code);
         Map<String, Object> def = bp.getDefinition();
+        if (personalization != null) {
+            def = personalize(def, personalization);
+        }
         List<String> stageNames = (List<String>) def.getOrDefault("stages", List.of());
         List<Map<String, Object>> fields = (List<Map<String, Object>>) def.getOrDefault("fields", List.of());
 
@@ -152,6 +162,67 @@ public class BlueprintService {
         boolean sampleLoaded = sampleData
                 && sampleDataService.load(companyId, (Map<String, Object>) def.get("sample"));
         return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded, sampleLoaded);
+    }
+    // Returns a copy of the template with only what the visitor chose. Never adds anything new.
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> personalize(Map<String, Object> def, Personalization p) {
+        Map<String, Object> out = new HashMap<>(def);
+
+        if (p.stages() != null) {
+            List<String> all = (List<String>) def.getOrDefault("stages", List.of());
+            List<String> picked = pick(all, p.stages(), s -> s, "stage");
+            if (picked.size() < 2) {
+                throw new IllegalArgumentException("Keep at least 2 pipeline stages");
+            }
+            out.put("stages", picked);
+        }
+        if (p.fields() != null) {
+            List<Map<String, Object>> all = (List<Map<String, Object>>) def.getOrDefault("fields", List.of());
+            out.put("fields", pick(all, p.fields(), f -> (String) f.get("key"), "field"));
+        }
+        if (p.workflows() != null) {
+            List<Map<String, Object>> all = (List<Map<String, Object>>) def.getOrDefault("workflows", List.of());
+            out.put("workflows", pick(all, p.workflows(), w -> (String) w.get("name"), "workflow"));
+        }
+        if (p.modules() != null) {
+            List<String> all = (List<String>) def.getOrDefault("modules", List.of());
+            out.put("modules", pick(all, p.modules(), m -> m, "module"));
+        }
+        if (p.labels() != null) {
+            Map<String, String> labels = new HashMap<>(
+                    (Map<String, String>) def.getOrDefault("labels", Map.of()));
+            for (Map.Entry<String, String> e : p.labels().entrySet()) {
+                if (!labels.containsKey(e.getKey())) {
+                    throw new IllegalArgumentException("Unknown label: " + e.getKey());
+                }
+                String v = e.getValue();
+                if (v == null || v.isBlank() || v.trim().length() > 40) {
+                    throw new IllegalArgumentException("Label '" + e.getKey() + "' must be 1-40 characters");
+                }
+                labels.put(e.getKey(), v.trim());
+            }
+            out.put("labels", labels);
+        }
+        return out;
+    }
+
+    // Keeps only the template items the visitor asked for (template order is preserved).
+    // A name the template doesn't have is rejected.
+    private <T> List<T> pick(List<T> available, List<String> wanted,
+                             Function<T, String> nameOf, String what) {
+        Set<String> known = available.stream()
+                .map(a -> nameOf.apply(a).toLowerCase()).collect(Collectors.toSet());
+        Set<String> want = new java.util.HashSet<>();
+        for (String w : wanted) {
+            String n = w == null ? "" : w.trim().toLowerCase();
+            if (!known.contains(n)) {
+                throw new IllegalArgumentException("Unknown " + what + ": " + w);
+            }
+            want.add(n);
+        }
+        return available.stream()
+                .filter(a -> want.contains(nameOf.apply(a).toLowerCase()))
+                .toList();
     }
 
     private Blueprint find(String code) {

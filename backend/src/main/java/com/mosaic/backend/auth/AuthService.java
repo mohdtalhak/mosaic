@@ -35,6 +35,9 @@ public class AuthService {
         if (code != null && !blueprintService.exists(code)) {
             throw new IllegalArgumentException("Unknown blueprintCode");
         }
+        if (req.personalization() != null && code == null) {
+            throw new IllegalArgumentException("personalization needs a blueprintCode");
+        }
 
         Company company = new Company();
         company.setName(req.companyName());
@@ -50,7 +53,7 @@ public class AuthService {
         userRepository.save(owner);
 
         if (code != null) {
-            blueprintService.applyToCompany(company.getId(), code, Boolean.TRUE.equals(req.sampleData()));
+            blueprintService.applyToCompany(company.getId(), code, Boolean.TRUE.equals(req.sampleData()), req.personalization());
         } else {
             pipelineStageService.createDefaults(company.getId());
         }
