@@ -27,6 +27,16 @@ public class AuthService {
 
     @Transactional
     public Long registerCompany(RegisterCompanyRequest req) {
+        return createCompany(req, false, null);
+    }
+
+    // Same as registerCompany, but the owner's email was proven by Google
+    @Transactional
+    public Long registerCompanyWithGoogle(RegisterCompanyRequest req, String googleSub) {
+        return createCompany(req, true, googleSub);
+    }
+
+    private Long createCompany(RegisterCompanyRequest req, boolean emailVerified, String googleSub) {
         if (userRepository.existsByEmail(req.email())) {
             throw new IllegalArgumentException("Email already registered");
         }
@@ -50,15 +60,19 @@ public class AuthService {
         owner.setEmail(req.email());
         owner.setPasswordHash(passwordEncoder.encode(req.password()));
         owner.setRole(Role.OWNER);
+        owner.setEmailVerified(emailVerified);
+        owner.setGoogleSub(googleSub);
         userRepository.save(owner);
 
         if (code != null) {
-            blueprintService.applyToCompany(company.getId(), code, Boolean.TRUE.equals(req.sampleData()), req.personalization());
+            blueprintService.applyToCompany(company.getId(), code,
+                    Boolean.TRUE.equals(req.sampleData()), req.personalization());
         } else {
             pipelineStageService.createDefaults(company.getId());
         }
         return company.getId();
     }
+
     public LoginResponse login(LoginRequest req) {
         AppUser user = userRepository.findByEmail(req.email())
                 .filter(AppUser::isActive)
