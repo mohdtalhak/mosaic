@@ -13,15 +13,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import com.mosaic.backend.workflow.AssignTarget;
 import com.mosaic.backend.workflow.WorkflowRule;
 import com.mosaic.backend.workflow.WorkflowRuleRepository;
 import com.mosaic.backend.workflow.WorkflowTrigger;
-import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -48,17 +49,30 @@ public class BlueprintService {
         return blueprintRepository.findByCode(code).isPresent();
     }
 
-    @Transactional
+    // Logged-in owner picks a template (without personalization)
     public ApplyResult apply(String code, boolean sampleData) {
-        return applyToCompany(TenantContext.get(), code, sampleData);
+        return apply(code, sampleData, null);
     }
 
+    // Logged-in owner picks a template, optionally personalized. Allowed only once per workspace.
+    @Transactional
+    public ApplyResult apply(String code, boolean sampleData, Personalization personalization) {
+        Long companyId = TenantContext.get();
+        Company company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company not found"));
+        if (company.getBlueprintCode() != null) {
+            throw new IllegalArgumentException(
+                    "This workspace already uses a template. Send a change request to our team instead.");
+        }
+        return applyToCompany(companyId, code, sampleData, personalization);
+    }
+
+    // Used at registration. The company id is passed in because there is no login (no TenantContext) yet
     @Transactional
     public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData) {
         return applyToCompany(companyId, code, sampleData, null);
     }
 
-    // The company id is passed in because registration has no login (no TenantContext) yet
     @Transactional
     @SuppressWarnings("unchecked")
     public ApplyResult applyToCompany(Long companyId, String code, boolean sampleData,
@@ -114,7 +128,8 @@ public class BlueprintService {
             fieldRepository.save(d);
             fieldsAdded++;
         }
-                // 2b) Workflow rules: add the ones this company doesn't have yet
+
+        // 2b) Workflow rules: add the ones this company doesn't have yet
         List<Map<String, Object>> workflows =
                 (List<Map<String, Object>>) def.getOrDefault("workflows", List.of());
         Map<String, Long> stageIds = stageRepository.findByCompanyIdOrderBySortOrderAsc(companyId).stream()
@@ -163,6 +178,7 @@ public class BlueprintService {
                 && sampleDataService.load(companyId, (Map<String, Object>) def.get("sample"));
         return new ApplyResult(code, replaced, stagesAdded, fieldsAdded, rulesAdded, sampleLoaded);
     }
+
     // Returns a copy of the template with only what the visitor chose. Never adds anything new.
     @SuppressWarnings("unchecked")
     private Map<String, Object> personalize(Map<String, Object> def, Personalization p) {
@@ -212,7 +228,7 @@ public class BlueprintService {
                              Function<T, String> nameOf, String what) {
         Set<String> known = available.stream()
                 .map(a -> nameOf.apply(a).toLowerCase()).collect(Collectors.toSet());
-        Set<String> want = new java.util.HashSet<>();
+        Set<String> want = new HashSet<>();
         for (String w : wanted) {
             String n = w == null ? "" : w.trim().toLowerCase();
             if (!known.contains(n)) {

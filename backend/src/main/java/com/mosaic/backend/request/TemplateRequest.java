@@ -21,4 +21,7 @@ public class TemplateRequest {
     private String contactName;
     private String status = "NEW";
     private Instant createdAt = Instant.now();
+    private Long companyId;      // null when it came from a visitor with no account
+    private String adminReply;
+    private Instant updatedAt;
 }
