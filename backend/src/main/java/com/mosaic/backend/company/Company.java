@@ -40,4 +40,13 @@ public class Company {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
     private Map<String, String> labels = new HashMap<>();
+
+    @Column(name = "plan_status", nullable = false)
+    private String planStatus = "ACTIVE";
+
+    @Column(name = "trial_ends_at")
+    private Instant trialEndsAt;
+
+    @Column(name = "paid_until")
+    private Instant paidUntil;
 }

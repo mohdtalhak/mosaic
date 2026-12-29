@@ -52,11 +52,22 @@ public class TemplateAdminService {
         return BlueprintResponse.from(blueprintRepository.save(bp));
     }
 
+    public BlueprintResponse setPrice(String code, Integer price) {
+        if (price == null) {
+            throw bad("priceMonthly is required");
+        }
+        checkPrice(price);
+        Blueprint bp = blueprintRepository.findByCode(code)
+                .orElseThrow(() -> new ResourceNotFoundException("Template not found"));
+        bp.setPriceMonthly(price);
+        return BlueprintResponse.from(blueprintRepository.save(bp));
+    }
+
     // Everything as a publish body, so it can be pasted back into POST (backup / move to another DB)
     public List<PublishTemplateRequest> exportAll() {
         return blueprintRepository.findAllByOrderByNameAsc().stream()
                 .map(b -> new PublishTemplateRequest(b.getCode(), b.getName(), b.getDescription(),
-                        b.getBusinessType(), b.getDefinition()))
+                        b.getBusinessType(), b.getPriceMonthly(), b.getDefinition()))
                 .toList();
     }
 
@@ -94,6 +105,9 @@ public class TemplateAdminService {
         bp.setBusinessType(r.businessType() != null && !r.businessType().isBlank()
                 ? r.businessType().trim()
                 : r.code().toUpperCase().replace('-', '_'));
+        if (r.priceMonthly() != null) {
+            bp.setPriceMonthly(r.priceMonthly());
+        }
         bp.setDefinition(r.definition());
     }
 
@@ -110,8 +124,15 @@ public class TemplateAdminService {
         if (r.businessType() != null && r.businessType().length() > 100) {
             throw bad("businessType is too long (max 100 characters)");
         }
+        checkPrice(r.priceMonthly());
         if (r.definition() == null) {
             throw bad("definition is required");
+        }
+    }
+
+    private static void checkPrice(Integer p) {
+        if (p != null && (p < 1 || p > 5000)) {
+            throw bad("priceMonthly must be between 1 and 5000 (rupees)");
         }
     }
 

@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.pipeline.PipelineStageService;
 import com.mosaic.backend.blueprint.BlueprintService;
+import com.mosaic.backend.billing.BillingService;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -52,6 +55,8 @@ public class AuthService {
         Company company = new Company();
         company.setName(req.companyName());
         company.setBusinessType(req.businessType());
+        company.setPlanStatus("TRIAL");
+        company.setTrialEndsAt(Instant.now().plus(BillingService.TRIAL_DAYS, ChronoUnit.DAYS));
         companyRepository.save(company);
 
         AppUser owner = new AppUser();
