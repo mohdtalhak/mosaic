@@ -18,17 +18,22 @@ import java.util.Map;
 @Component
 public class GeminiClient implements AiClient {
 
+    private static final int TRIES_PER_MODEL = 3;
+
     private final RestClient http;
     private final boolean enabled;
     private final String apiKey;
     private final String model;
+    private final String fallbackModel;
 
     public GeminiClient(@Value("${mosaic.ai.enabled:false}") boolean enabled,
                         @Value("${mosaic.ai.api-key:}") String apiKey,
-                        @Value("${mosaic.ai.model:}") String model) {
+                        @Value("${mosaic.ai.model:}") String model,
+                        @Value("${mosaic.ai.fallback-model:}") String fallbackModel) {
         this.enabled = enabled;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model == null ? "" : model.trim();
+        this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(60));
@@ -49,26 +54,69 @@ public class GeminiClient implements AiClient {
                 "system_instruction", Map.of("parts", List.of(Map.of("text", systemInstruction))),
                 "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", userMessage)))),
                 "generationConfig", Map.of("temperature", 0, "responseMimeType", "application/json"));
+
+        List<String> models = fallbackModel.isBlank() || fallbackModel.equals(model)
+                ? List.of(model) : List.of(model, fallbackModel);
+
+        ResponseStatusException last = null;
+        for (String m : models) {
+            for (int attempt = 1; attempt <= TRIES_PER_MODEL; attempt++) {
+                try {
+                    return textOf(call(m, body));
+                } catch (RestClientResponseException e) {
+                    int code = e.getStatusCode().value();
+                    String text = e.getResponseBodyAsString();
+                    log.warn("AI request failed (model {}, try {}): {} {}", m, attempt, e.getStatusCode(),
+                            text.length() > 300 ? text.substring(0, 300) : text);
+                    last = unavailable(code);
+                    if (code == 429) {
+                        break;                      // rate limit: do not hammer this model, try the backup
+                    }
+                    if (!isTemporary(code)) {
+                        throw last;                 // wrong key, wrong model name... retrying will not help
+                    }
+                    if (attempt < TRIES_PER_MODEL) {
+                        pause(attempt * 1500L);
+                    }
+                } catch (RestClientException e) {
+                    log.warn("AI request failed (model {}, try {}): {}", m, attempt, e.getMessage());
+                    last = unavailable(503);
+                    if (attempt < TRIES_PER_MODEL) {
+                        pause(attempt * 1500L);
+                    }
+                }
+            }
+        }
+        throw last != null ? last : unavailable(503);
+    }
+
+    private Map<?, ?> call(String modelName, Map<String, Object> body) {
+        return http.post()
+                .uri("/models/{model}:generateContent", modelName)
+                .header("x-goog-api-key", apiKey)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(Map.class);
+    }
+
+    private static boolean isTemporary(int code) {
+        return code == 500 || code == 502 || code == 503 || code == 504;
+    }
+
+    private static ResponseStatusException unavailable(int code) {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                code == 429 || code == 503
+                        ? "The AI is very busy right now. Please try again in a minute."
+                        : "The AI is unavailable right now.");
+    }
+
+    private static void pause(long millis) {
         try {
-            Map<?, ?> res = http.post()
-                    .uri("/models/{model}:generateContent", model)
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(Map.class);
-            return textOf(res);
-        } catch (RestClientResponseException e) {
-            String text = e.getResponseBodyAsString();
-            log.warn("AI request failed: {} {}", e.getStatusCode(),
-                    text.length() > 300 ? text.substring(0, 300) : text);
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    e.getStatusCode().value() == 429
-                            ? "The AI is busy right now. Please try again in a minute."
-                            : "AI import is unavailable right now.");
-        } catch (RestClientException e) {
-            log.warn("AI request failed: {}", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI import is unavailable right now.");
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The AI request was interrupted.");
         }
     }
 
