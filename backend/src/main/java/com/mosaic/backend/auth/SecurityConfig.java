@@ -56,6 +56,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/payments", "/api/payments/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/name").hasRole("OWNER")
+                .requestMatchers("/api/import/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
                 .requestMatchers("/api/admin/**").permitAll()   // protected by the X-Admin-Key header instead
                 .requestMatchers("/api/requests", "/api/requests/**").hasRole("OWNER")
