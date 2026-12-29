@@ -1,6 +1,7 @@
 package com.mosaic.backend.request;
 
 import com.mosaic.backend.blueprint.BlueprintService;
+import com.mosaic.backend.mail.MailService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class PublicRequestController {
     private final TemplateRequestRepository repository;
     private final BlueprintService blueprintService;
     private final RequestRateLimiter limiter;
+    private final MailService mailService;
 
     @PostMapping("/template-requests")
     @ResponseStatus(HttpStatus.CREATED)
@@ -39,7 +41,10 @@ public class PublicRequestController {
         r.setDetails(dto.details().trim());
         r.setContactEmail(dto.contactEmail().trim());
         r.setContactName(dto.contactName());
-        repository.save(r);
+        TemplateRequest saved = repository.save(r);
+
+        mailService.newRequestToTeam(saved);   // to us
+        mailService.requestReceived(saved);    // to the visitor
         return Map.of("message", "Received. Our team will reply within 2 working days.");
     }
 }

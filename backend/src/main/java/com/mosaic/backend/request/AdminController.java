@@ -1,5 +1,6 @@
 package com.mosaic.backend.request;
 
+import com.mosaic.backend.mail.MailService;
 import com.mosaic.backend.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,6 +23,7 @@ public class AdminController {
 
     private final TemplateRequestRepository repository;
     private final NotificationService notificationService;
+    private final MailService mailService;
 
     @Value("${mosaic.admin.key:}")
     private String adminKey;
@@ -58,12 +60,16 @@ public class AdminController {
         r.setUpdatedAt(Instant.now());
         TemplateRequest saved = repository.save(r);
 
-        // Only registered companies have an account to notify; visitors get our email reply
-        if (saved.getCompanyId() != null && !"NEW".equals(status)) {
-            String msg = "Your request (" + saved.getBusinessType() + ") is now "
-                    + status.replace('_', ' ').toLowerCase() + "."
-                    + (saved.getAdminReply() != null ? " " + saved.getAdminReply() : "");
-            notificationService.create(saved.getCompanyId(), msg);
+        if (!"NEW".equals(status)) {
+            // Registered companies also get an in-app notification
+            if (saved.getCompanyId() != null) {
+                String msg = "Your request (" + saved.getBusinessType() + ") is now "
+                        + status.replace('_', ' ').toLowerCase() + "."
+                        + (saved.getAdminReply() != null ? " " + saved.getAdminReply() : "");
+                notificationService.create(saved.getCompanyId(), msg);
+            }
+            // Everyone gets the email, visitors have no other way to hear from us
+            mailService.requestUpdated(saved);
         }
         return saved;
     }
