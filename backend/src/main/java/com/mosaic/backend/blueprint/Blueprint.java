@@ -28,6 +28,9 @@ public class Blueprint {
     @Column(name = "business_type")
     private String businessType;
 
+    @Column(name = "price_monthly", nullable = false)
+    private Integer priceMonthly = 149;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
     private Map<String, Object> definition;

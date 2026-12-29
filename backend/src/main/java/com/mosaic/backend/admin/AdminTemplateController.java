@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/blueprints")
@@ -28,6 +29,15 @@ public class AdminTemplateController {
                                     @RequestBody PublishTemplateRequest body) {
         guard.check(key);
         return service.update(code, body);
+    }
+
+    // body: { "priceMonthly": 199 }
+    @PatchMapping("/{code}/price")
+    public BlueprintResponse price(@RequestHeader(value = "X-Admin-Key", required = false) String key,
+                                   @PathVariable String code,
+                                   @RequestBody Map<String, Integer> body) {
+        guard.check(key);
+        return service.setPrice(code, body.get("priceMonthly"));
     }
 
     @GetMapping("/export")

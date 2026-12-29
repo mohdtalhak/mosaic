@@ -55,9 +55,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/payments/**").hasRole("OWNER")
                 .requestMatchers("/api/payments", "/api/payments/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")
-                                .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
                 .requestMatchers("/api/admin/**").permitAll()   // protected by the X-Admin-Key header instead
                 .requestMatchers("/api/requests", "/api/requests/**").hasRole("OWNER")
+                .requestMatchers(HttpMethod.POST, "/api/billing/**").hasRole("OWNER")
                 .anyRequest().authenticated()
             )
             .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
