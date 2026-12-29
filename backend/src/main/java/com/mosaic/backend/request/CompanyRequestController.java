@@ -2,6 +2,7 @@ package com.mosaic.backend.request;
 
 import com.mosaic.backend.blueprint.BlueprintService;
 import com.mosaic.backend.common.TenantContext;
+import com.mosaic.backend.mail.MailService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,7 @@ public class CompanyRequestController {
     private final TemplateRequestRepository repository;
     private final BlueprintService blueprintService;
     private final RequestRateLimiter limiter;
+    private final MailService mailService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -38,7 +40,11 @@ public class CompanyRequestController {
         r.setDetails(dto.details().trim());
         r.setContactEmail(dto.contactEmail().trim());
         r.setContactName(dto.contactName());
-        return repository.save(r);
+        TemplateRequest saved = repository.save(r);
+
+        mailService.newRequestToTeam(saved);
+        mailService.requestReceived(saved);
+        return saved;
     }
 
     // The owner's own requests, with status and our reply
