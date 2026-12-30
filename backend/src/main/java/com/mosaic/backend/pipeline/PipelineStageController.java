@@ -25,6 +25,12 @@ public class PipelineStageController {
         return service.create(req);
     }
 
+    // Drag and drop: the full list of stage ids in the new order
+    @PutMapping("/order")
+    public List<StageResponse> reorder(@Valid @RequestBody ReorderRequest req) {
+        return service.reorder(req);
+    }
+
     @PutMapping("/{id}")
     public StageResponse rename(@PathVariable Long id, @Valid @RequestBody StageRequest req) {
         return service.rename(id, req);

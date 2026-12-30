@@ -38,4 +38,10 @@ public class TeamController {
                                         Authentication authentication) {
         return service.setActive(id, req.active(), (Long) authentication.getPrincipal());
     }
+
+    @PostMapping("/{id}/resend-invite")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendInvite(@PathVariable Long id) {
+        service.resendInvite(id);
+    }
 }
