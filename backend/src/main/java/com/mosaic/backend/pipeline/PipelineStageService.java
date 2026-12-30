@@ -7,7 +7,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mosaic.backend.lead.LeadRepository;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,6 +40,38 @@ public class PipelineStageService {
         s.setSortOrder(repository.findTopByCompanyIdOrderBySortOrderDesc(companyId)
                 .map(last -> last.getSortOrder() + 1).orElse(1));
         return StageResponse.from(repository.save(s));
+    }
+
+    // Puts the stages in the order the user dragged them into.
+    @Transactional
+    public List<StageResponse> reorder(ReorderRequest req) {
+        Long companyId = TenantContext.get();
+        List<PipelineStage> all = repository.findByCompanyIdOrderBySortOrderAsc(companyId);
+        List<Long> ids = req.stageIds();
+
+        Set<Long> given = new HashSet<>(ids);
+        if (given.size() != ids.size()) {
+            throw new IllegalArgumentException("Each stage can appear only once");
+        }
+        Map<Long, PipelineStage> byId = all.stream()
+                .collect(Collectors.toMap(PipelineStage::getId, Function.identity()));
+        if (!given.equals(byId.keySet())) {
+            throw new IllegalArgumentException("Send every stage of your pipeline exactly once");
+        }
+
+        // Two steps, so two stages never hold the same number at the same moment
+        int i = 0;
+        for (Long id : ids) {
+            byId.get(id).setSortOrder(1000 + (++i));
+        }
+        repository.flush();
+        i = 0;
+        for (Long id : ids) {
+            byId.get(id).setSortOrder(++i);
+        }
+        repository.flush();
+
+        return ids.stream().map(byId::get).map(StageResponse::from).toList();
     }
 
     @Transactional

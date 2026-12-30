@@ -52,6 +52,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/workflows", "/api/workflows/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.GET, "/api/custom-fields", "/api/custom-fields/**").authenticated()
                 .requestMatchers("/api/custom-fields", "/api/custom-fields/**").hasRole("OWNER")
+                .requestMatchers(HttpMethod.GET, "/api/pipeline-stages", "/api/pipeline-stages/**").authenticated()
+                .requestMatchers("/api/pipeline-stages", "/api/pipeline-stages/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.DELETE, "/api/payments/**").hasRole("OWNER")
                 .requestMatchers("/api/payments", "/api/payments/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")

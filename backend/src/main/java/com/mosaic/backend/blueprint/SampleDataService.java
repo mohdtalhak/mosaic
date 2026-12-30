@@ -20,6 +20,7 @@ import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.user.Role;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +28,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +44,7 @@ public class SampleDataService {
     private final PaymentRepository paymentRepository;
     private final ActivityRepository activityRepository;
     private final AppUserRepository userRepository;
+    private final JdbcTemplate jdbc;
 
     // Returns true if demo records were created. A company that already has data is left alone.
     @Transactional
@@ -64,6 +67,12 @@ public class SampleDataService {
         }
         Instant now = Instant.now();
 
+        // ids of everything we create, so we can mark them as demo data at the end
+        List<Long> sampleCustomers = new ArrayList<>();
+        List<Long> sampleLeads = new ArrayList<>();
+        List<Long> sampleTasks = new ArrayList<>();
+        List<Long> samplePayments = new ArrayList<>();
+
         Map<String, Long> customerIds = new HashMap<>();
         for (Map<String, Object> m : items(sample, "customers")) {
             Customer c = new Customer();
@@ -76,6 +85,7 @@ public class SampleDataService {
             c.setCreatedAt(now.minus(num(m, "daysAgo", 5), ChronoUnit.DAYS));
             c = customerRepository.save(c);
             customerIds.put(c.getFullName(), c.getId());
+            sampleCustomers.add(c.getId());
             activity(companyId, null, c.getId(), ActivityType.CREATED, "Customer created",
                     ownerId, c.getCreatedAt());
         }
@@ -101,6 +111,7 @@ public class SampleDataService {
             l.setUpdatedAt(now.minus(touched, ChronoUnit.DAYS));
             l = leadRepository.save(l);
             leadIds.put(l.getFullName(), l.getId());
+            sampleLeads.add(l.getId());
 
             activity(companyId, l.getId(), null, ActivityType.CREATED, "Lead created",
                     ownerId, l.getCreatedAt());
@@ -125,7 +136,7 @@ public class SampleDataService {
             t.setAssignedUserId(ownerId);
             t.setLeadId(leadIds.get(str(m, "lead")));
             t.setCreatedBy(ownerId);
-            taskRepository.save(t);
+            sampleTasks.add(taskRepository.save(t).getId());
         }
 
         for (Map<String, Object> m : items(sample, "payments")) {
@@ -144,9 +155,24 @@ public class SampleDataService {
                 p.setStatus(PaymentStatus.PENDING);
                 p.setDueDate(LocalDate.now().plusDays(num(m, "dueInDays", 7)));
             }
-            paymentRepository.save(p);
+            samplePayments.add(paymentRepository.save(p).getId());
         }
+
+        // Make sure every insert is written, then mark all of it as demo data
+        leadRepository.flush();
+        mark("customer", companyId, sampleCustomers);
+        mark("lead", companyId, sampleLeads);
+        mark("task", companyId, sampleTasks);
+        mark("payment", companyId, samplePayments);
         return true;
+    }
+
+    private void mark(String table, Long companyId, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        jdbc.batchUpdate("update " + table + " set is_sample = true where id = ? and company_id = ?",
+                ids.stream().map(id -> new Object[]{id, companyId}).toList());
     }
 
     private void activity(Long companyId, Long leadId, Long customerId, ActivityType type,
