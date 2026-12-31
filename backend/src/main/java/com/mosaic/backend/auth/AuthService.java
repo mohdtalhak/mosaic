@@ -7,6 +7,7 @@ import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.user.Role;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,14 @@ public class AuthService {
     private final PipelineStageService pipelineStageService;
     private final BlueprintService blueprintService;
 
+    // When true, password sign-in needs a verified email. Off by default so local testing is unchanged.
+    @Value("${mosaic.auth.require-email-verification:false}")
+    private boolean requireEmailVerification;
+
+    public boolean isEmailVerificationRequired() {
+        return requireEmailVerification;
+    }
+
     @Transactional
     public Long registerCompany(RegisterCompanyRequest req) {
         return createCompany(req, false, null);
@@ -40,7 +49,8 @@ public class AuthService {
     }
 
     private Long createCompany(RegisterCompanyRequest req, boolean emailVerified, String googleSub) {
-        if (userRepository.existsByEmail(req.email())) {
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already registered");
         }
         String code = (req.blueprintCode() == null || req.blueprintCode().isBlank())
@@ -62,7 +72,7 @@ public class AuthService {
         AppUser owner = new AppUser();
         owner.setCompanyId(company.getId());
         owner.setFullName(req.ownerName());
-        owner.setEmail(req.email());
+        owner.setEmail(email);
         owner.setPasswordHash(passwordEncoder.encode(req.password()));
         owner.setRole(Role.OWNER);
         owner.setEmailVerified(emailVerified);
@@ -79,10 +89,15 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest req) {
-        AppUser user = userRepository.findByEmail(req.email())
+        AppUser user = userRepository.findByEmailIgnoreCase(req.email().trim())
                 .filter(AppUser::isActive)
                 .filter(u -> passwordEncoder.matches(req.password(), u.getPasswordHash()))
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+
+        // Checked only after the password is right, so a stranger learns nothing about the account
+        if (requireEmailVerification && !user.isEmailVerified()) {
+            throw new EmailNotVerifiedException();
+        }
 
         String token = jwtService.generateToken(user);
         return new LoginResponse(token, user.getCompanyId(),
