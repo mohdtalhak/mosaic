@@ -1,0 +1,187 @@
+package com.mosaic.backend.blueprint;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class BlueprintSeeder implements ApplicationRunner {
+
+    private static final Set<String> FIELD_TYPES = Set.of("TEXT", "NUMBER", "DATE", "BOOLEAN", "DROPDOWN");
+    private static final Set<String> ENTITY_TYPES = Set.of("CUSTOMER", "LEAD", "ITEM", "JOB", "APPOINTMENT");
+    private static final Set<String> KNOWN_MODULES = Set.of(
+            "LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "APPOINTMENTS", "JOBS", "RENEWALS");
+
+    private final BlueprintRepository repository;
+    private final ObjectMapper mapper;
+
+    @Value("${mosaic.blueprints.seed:true}")
+    private boolean enabled;
+
+    @Override
+    public void run(ApplicationArguments args) throws Exception {
+        if (!enabled) {
+            return;
+        }
+        Resource[] files = new PathMatchingResourcePatternResolver().getResources("classpath:blueprints/*.json");
+        for (Resource file : files) {
+            try (InputStream in = file.getInputStream()) {
+                save(file.getFilename(), mapper.readValue(in, Map.class));
+            } catch (Exception e) {
+                log.error("Template file {} could not be loaded: {}", file.getFilename(), e.getMessage());
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void save(String fileName, Map<String, Object> file) {
+        String code = (String) file.get("code");
+        String name = (String) file.get("name");
+        Map<String, Object> def = (Map<String, Object>) file.get("definition");
+        if (code == null || name == null || def == null) {
+            log.error("Template file {} skipped: needs code, name and definition", fileName);
+            return;
+        }
+        List<String> problems = problems(def);
+        if (!problems.isEmpty()) {
+            log.error("Template file {} skipped, {} problem(s):", fileName, problems.size());
+            problems.forEach(p -> log.error("  - {}", p));
+            return;
+        }
+        Blueprint bp = repository.findByCode(code).orElseGet(() -> {
+            Blueprint b = new Blueprint();
+            b.setCode(code);
+            if (file.get("priceMonthly") instanceof Number n) {
+                b.setPriceMonthly(n.intValue());    // only for a new template, an admin's price is never overwritten
+            }
+            return b;
+        });
+        bp.setName(name);
+        bp.setDescription((String) file.get("description"));
+        bp.setBusinessType((String) file.get("businessType"));
+        bp.setDefinition(def);
+        repository.save(bp);
+        log.info("Template '{}' loaded from {}", code, fileName);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> problems(Map<String, Object> def) {
+        List<String> out = new ArrayList<>();
+        List<String> stages = (List<String>) def.getOrDefault("stages", List.of());
+        List<Map<String, Object>> fields = maps(def, "fields");
+        List<Map<String, Object>> workflows = maps(def, "workflows");
+        Map<String, Object> sample = (Map<String, Object>) def.getOrDefault("sample", Map.of());
+
+        if (stages.size() < 2) {
+            out.add("needs at least 2 stages");
+        }
+        List<String> stagesLower = stages.stream().map(String::toLowerCase).toList();
+
+        Map<String, Map<String, Object>> fieldByKey = new HashMap<>();
+        for (Map<String, Object> f : fields) {
+            String type = (String) f.get("type");
+            String entity = (String) f.get("entityType");
+            String key = (String) f.get("key");
+            if (key == null || !FIELD_TYPES.contains(type) || !ENTITY_TYPES.contains(entity)) {
+                out.add("bad field: " + f);
+                continue;
+            }
+            if (type.equals("DROPDOWN") && (f.get("options") == null || ((List<?>) f.get("options")).isEmpty())) {
+                out.add("dropdown field '" + key + "' has no options");
+            }
+            if (fieldByKey.put(entity + ":" + key, f) != null) {
+                out.add("field '" + key + "' appears twice for " + entity);
+            }
+        }
+
+        for (Map<String, Object> w : workflows) {
+            if ("LEAD_STAGE_CHANGED".equals(w.get("trigger"))
+                    && (w.get("stage") == null || !stagesLower.contains(((String) w.get("stage")).toLowerCase()))) {
+                out.add("workflow '" + w.get("name") + "' uses an unknown stage: " + w.get("stage"));
+            }
+        }
+
+        List<Map<String, Object>> sampleLeads = maps(sample, "leads");
+        List<String> customerNames = maps(sample, "customers").stream().map(c -> (String) c.get("name")).toList();
+        List<String> leadNames = sampleLeads.stream().map(l -> (String) l.get("name")).toList();
+        for (Map<String, Object> l : sampleLeads) {
+            if (!stagesLower.contains(String.valueOf(l.get("stage")).toLowerCase())) {
+                out.add("sample lead '" + l.get("name") + "' uses an unknown stage: " + l.get("stage"));
+            }
+            if (l.get("customer") != null && !customerNames.contains(l.get("customer"))) {
+                out.add("sample lead '" + l.get("name") + "' points at a missing customer: " + l.get("customer"));
+            }
+            checkCustom(out, "LEAD", l, fieldByKey);
+        }
+        for (Map<String, Object> c : maps(sample, "customers")) {
+            checkCustom(out, "CUSTOMER", c, fieldByKey);
+        }
+        for (Map<String, Object> i : maps(sample, "items")) {
+            checkCustom(out, "ITEM", i, fieldByKey);
+            if (i.get("reservedFor") != null && !leadNames.contains(i.get("reservedFor"))) {
+                out.add("sample item '" + i.get("name") + "' is reserved for a missing lead: " + i.get("reservedFor"));
+            }
+        }
+        for (Map<String, Object> t : maps(sample, "tasks")) {
+            if (t.get("lead") != null && !leadNames.contains(t.get("lead"))) {
+                out.add("sample task '" + t.get("title") + "' points at a missing lead: " + t.get("lead"));
+            }
+        }
+        for (Map<String, Object> p : maps(sample, "payments")) {
+            if (p.get("lead") != null && !leadNames.contains(p.get("lead"))) {
+                out.add("sample payment '" + p.get("note") + "' points at a missing lead: " + p.get("lead"));
+            }
+            if (p.get("customer") != null && !customerNames.contains(p.get("customer"))) {
+                out.add("sample payment '" + p.get("note") + "' points at a missing customer: " + p.get("customer"));
+            }
+        }
+
+        for (Object m : (List<?>) def.getOrDefault("modules", List.of())) {
+            if (!KNOWN_MODULES.contains(String.valueOf(m))) {
+                log.warn("Template uses an unusual module name: {}", m);
+            }
+        }
+        return out;
+    }
+
+    // custom values in demo data must use defined fields, and dropdown values must be real options
+    @SuppressWarnings("unchecked")
+    private void checkCustom(List<String> out, String entity, Map<String, Object> row,
+                             Map<String, Map<String, Object>> fieldByKey) {
+        Object custom = row.get("custom");
+        if (custom == null) {
+            return;
+        }
+        for (Map.Entry<String, Object> e : ((Map<String, Object>) custom).entrySet()) {
+            Map<String, Object> def = fieldByKey.get(entity + ":" + e.getKey());
+            String who = String.valueOf(row.getOrDefault("name", row.get("title")));
+            if (def == null) {
+                out.add("sample '" + who + "' uses an undefined " + entity + " field: " + e.getKey());
+            } else if ("DROPDOWN".equals(def.get("type"))
+                    && !((List<?>) def.get("options")).contains(e.getValue())) {
+                out.add("sample '" + who + "': '" + e.getValue() + "' is not an option of " + e.getKey());
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> maps(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        return v == null ? List.of() : (List<Map<String, Object>>) v;
+    }
+}

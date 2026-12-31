@@ -4,12 +4,22 @@ import com.mosaic.backend.common.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
 public class ModuleGuard implements HandlerInterceptor {
+
+    // Staff (mechanics, technicians...) only get tasks, stock and their own jobs.
+    // Everything below is closed to them.
+    private static final List<String> CLOSED_TO_STAFF = List.of(
+            "/api/leads", "/api/customers", "/api/payments", "/api/dashboard",
+            "/api/team", "/api/ai", "/api/export", "/api/import", "/api/report", "/api/billing");
 
     private final WorkspaceService workspaceService;
 
@@ -20,15 +30,30 @@ public class ModuleGuard implements HandlerInterceptor {
         if (companyId == null) {
             return true;                         // not logged in, so security handles it
         }
-        String module = moduleFor(request.getRequestURI());
+        String path = request.getRequestURI();
+
+        if (isStaff() && CLOSED_TO_STAFF.stream().anyMatch(p -> isUnder(path, p))) {
+            return deny(response, "Your role cannot open this section");
+        }
+
+        String module = moduleFor(path);
         if (module == null || workspaceService.isEnabled(companyId, module)) {
             return true;
         }
+        return deny(response, "The " + module.toLowerCase() + " module is switched off for this workspace");
+    }
+
+    private boolean deny(HttpServletResponse response, String message) throws Exception {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("application/json");
-        response.getWriter().write("{\"error\":\"The " + module.toLowerCase()
-                + " module is switched off for this workspace\"}");
+        response.getWriter().write("{\"error\":\"" + message + "\"}");
         return false;
+    }
+
+    private boolean isStaff() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_STAFF"));
     }
 
     private String moduleFor(String path) {
@@ -36,6 +61,7 @@ public class ModuleGuard implements HandlerInterceptor {
         if (isUnder(path, "/api/customers")) return "CUSTOMERS";
         if (isUnder(path, "/api/tasks")) return "TASKS";
         if (isUnder(path, "/api/payments")) return "PAYMENTS";
+        if (isUnder(path, "/api/inventory")) return "INVENTORY";
         return null;
     }
 
