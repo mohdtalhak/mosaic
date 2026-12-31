@@ -12,13 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
  * Removes the demo rows a template loaded (rows marked is_sample), plus whatever hangs off them:
  * notes and activity, and tasks and payments linked to a demo lead or customer.
  * A real lead that pointed at a demo customer stays, it just loses that link.
+ * Demo stock items go too (their stock history goes with them).
  */
 @Service
 public class SampleDataCleaner {
 
-    public record Counts(long leads, long customers, long tasks, long payments, long activity) {
+    public record Counts(long leads, long customers, long tasks, long payments, long activity, long items) {
         public boolean any() {
-            return leads + customers + tasks + payments + activity > 0;
+            return leads + customers + tasks + payments + activity + items > 0;
         }
     }
 
@@ -46,7 +47,8 @@ public class SampleDataCleaner {
                 count("select count(*) from customer where company_id = :cid and is_sample", p),
                 count("select count(*) from task" + TASK_OR_PAYMENT_WHERE, p),
                 count("select count(*) from payment" + TASK_OR_PAYMENT_WHERE, p),
-                count("select count(*) from activity" + LINKED_TO_SAMPLE, p));
+                count("select count(*) from activity" + LINKED_TO_SAMPLE, p),
+                count("select count(*) from inventory_item where company_id = :cid and is_sample", p));
     }
 
     @Transactional
@@ -60,6 +62,7 @@ public class SampleDataCleaner {
             named.update("delete from activity" + LINKED_TO_SAMPLE, p);
             named.update("delete from task" + TASK_OR_PAYMENT_WHERE, p);
             named.update("delete from payment" + TASK_OR_PAYMENT_WHERE, p);
+            named.update("delete from inventory_item where company_id = :cid and is_sample", p);
             named.update("update lead set customer_id = null where company_id = :cid and not is_sample"
                     + " and customer_id in (" + SAMPLE_CUSTOMERS + ")", p);
             named.update("delete from lead where company_id = :cid and is_sample", p);

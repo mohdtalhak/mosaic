@@ -5,6 +5,11 @@ import com.mosaic.backend.activity.ActivityRepository;
 import com.mosaic.backend.activity.ActivityType;
 import com.mosaic.backend.customer.Customer;
 import com.mosaic.backend.customer.CustomerRepository;
+import com.mosaic.backend.inventory.InventoryItem;
+import com.mosaic.backend.inventory.InventoryItemRepository;
+import com.mosaic.backend.inventory.InventoryStatus;
+import com.mosaic.backend.inventory.StockMovement;
+import com.mosaic.backend.inventory.StockMovementRepository;
 import com.mosaic.backend.lead.Lead;
 import com.mosaic.backend.lead.LeadRepository;
 import com.mosaic.backend.payment.Payment;
@@ -44,6 +49,8 @@ public class SampleDataService {
     private final PaymentRepository paymentRepository;
     private final ActivityRepository activityRepository;
     private final AppUserRepository userRepository;
+    private final InventoryItemRepository inventoryRepository;
+    private final StockMovementRepository movementRepository;
     private final JdbcTemplate jdbc;
 
     // Returns true if demo records were created. A company that already has data is left alone.
@@ -72,6 +79,7 @@ public class SampleDataService {
         List<Long> sampleLeads = new ArrayList<>();
         List<Long> sampleTasks = new ArrayList<>();
         List<Long> samplePayments = new ArrayList<>();
+        List<Long> sampleItems = new ArrayList<>();
 
         Map<String, Long> customerIds = new HashMap<>();
         for (Map<String, Object> m : items(sample, "customers")) {
@@ -158,12 +166,43 @@ public class SampleDataService {
             samplePayments.add(paymentRepository.save(p).getId());
         }
 
+        // Stock items (cars, parts, products...). "reservedFor" names a demo lead.
+        for (Map<String, Object> m : items(sample, "items")) {
+            InventoryItem it = new InventoryItem();
+            it.setCompanyId(companyId);
+            it.setName(str(m, "name"));
+            it.setSku(str(m, "sku"));
+            it.setCategory(str(m, "category"));
+            it.setQuantity(num(m, "quantity", 1));
+            it.setUnitPrice(m.get("price") == null ? BigDecimal.ZERO
+                    : new BigDecimal(String.valueOf(m.get("price"))));
+            it.setLowStockAt(num(m, "lowStockAt", 0));
+            it.setStatus(m.get("status") == null ? InventoryStatus.AVAILABLE
+                    : InventoryStatus.valueOf(str(m, "status").toUpperCase()));
+            it.setReservedLeadId(leadIds.get(str(m, "reservedFor")));
+            it.setNotes(str(m, "notes"));
+            it.setCustomData(custom(m));
+            it.setCreatedAt(now.minus(num(m, "daysAgo", 10), ChronoUnit.DAYS));
+            it = inventoryRepository.save(it);
+            sampleItems.add(it.getId());
+            if (it.getQuantity() > 0) {
+                StockMovement mv = new StockMovement();
+                mv.setCompanyId(companyId);
+                mv.setItemId(it.getId());
+                mv.setDelta(it.getQuantity());
+                mv.setReason("Opening stock");
+                mv.setCreatedBy(ownerId);
+                movementRepository.save(mv);
+            }
+        }
+
         // Make sure every insert is written, then mark all of it as demo data
         leadRepository.flush();
         mark("customer", companyId, sampleCustomers);
         mark("lead", companyId, sampleLeads);
         mark("task", companyId, sampleTasks);
         mark("payment", companyId, samplePayments);
+        mark("inventory_item", companyId, sampleItems);
         return true;
     }
 
