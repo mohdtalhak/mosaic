@@ -1,18 +1,22 @@
 package com.mosaic.backend.workflow;
 
+import com.mosaic.backend.activity.ActivityService;
 import com.mosaic.backend.lead.Lead;
+import com.mosaic.backend.notification.NotificationService;
 import com.mosaic.backend.task.Task;
 import com.mosaic.backend.task.TaskRepository;
 import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.user.Role;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import com.mosaic.backend.activity.ActivityService;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkflowEngine {
@@ -21,6 +25,7 @@ public class WorkflowEngine {
     private final TaskRepository taskRepository;
     private final AppUserRepository userRepository;
     private final ActivityService activityService;
+    private final NotificationService notifications;
 
     public void leadCreated(Lead lead) {
         run(lead, WorkflowTrigger.LEAD_CREATED, null);
@@ -52,8 +57,23 @@ public class WorkflowEngine {
             t.setDueDate(LocalDate.now().plusDays(rule.getDueInDays()));
             t.setLeadId(lead.getId());
             t.setAssignedUserId(assignee(rule, lead, ownerId));
-            taskRepository.save(t);
-            activityService.logAutomation(lead, "Automation created a task: " + t.getTitle());
+            Task saved = taskRepository.save(t);
+            activityService.logAutomation(lead, "Automation created a task: " + saved.getTitle());
+            alert(saved);
+        }
+    }
+
+    private void alert(Task task) {
+        Long userId = task.getAssignedUserId();
+        if (userId == null || Objects.equals(userId, NotificationService.currentUserId())) {
+            return;
+        }
+        try {
+            notifications.toUser(task.getCompanyId(), userId, "TASK_ASSIGNED",
+                    "New task: " + task.getTitle(), null, "TASK", task.getId(),
+                    "wf-task-" + task.getId());
+        } catch (Exception e) {
+            log.warn("Could not send the task alert for task {}: {}", task.getId(), e.getMessage());
         }
     }
 
