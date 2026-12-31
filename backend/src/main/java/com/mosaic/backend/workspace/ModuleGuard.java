@@ -62,6 +62,7 @@ public class ModuleGuard implements HandlerInterceptor {
         if (isUnder(path, "/api/tasks")) return "TASKS";
         if (isUnder(path, "/api/payments")) return "PAYMENTS";
         if (isUnder(path, "/api/inventory")) return "INVENTORY";
+        if (isUnder(path, "/api/jobs")) return "JOBS";
         return null;
     }
 

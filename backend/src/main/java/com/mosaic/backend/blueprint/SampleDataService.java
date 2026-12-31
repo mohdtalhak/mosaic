@@ -10,6 +10,13 @@ import com.mosaic.backend.inventory.InventoryItemRepository;
 import com.mosaic.backend.inventory.InventoryStatus;
 import com.mosaic.backend.inventory.StockMovement;
 import com.mosaic.backend.inventory.StockMovementRepository;
+import com.mosaic.backend.job.Job;
+import com.mosaic.backend.job.JobKind;
+import com.mosaic.backend.job.JobNote;
+import com.mosaic.backend.job.JobNoteRepository;
+import com.mosaic.backend.job.JobRepository;
+import com.mosaic.backend.job.JobStatus;
+import com.mosaic.backend.job.JobStatusRepository;
 import com.mosaic.backend.lead.Lead;
 import com.mosaic.backend.lead.LeadRepository;
 import com.mosaic.backend.payment.Payment;
@@ -51,6 +58,9 @@ public class SampleDataService {
     private final AppUserRepository userRepository;
     private final InventoryItemRepository inventoryRepository;
     private final StockMovementRepository movementRepository;
+    private final JobRepository jobRepository;
+    private final JobStatusRepository jobStatusRepository;
+    private final JobNoteRepository jobNoteRepository;
     private final JdbcTemplate jdbc;
 
     // Returns true if demo records were created. A company that already has data is left alone.
@@ -80,6 +90,7 @@ public class SampleDataService {
         List<Long> sampleTasks = new ArrayList<>();
         List<Long> samplePayments = new ArrayList<>();
         List<Long> sampleItems = new ArrayList<>();
+        List<Long> sampleJobs = new ArrayList<>();
 
         Map<String, Long> customerIds = new HashMap<>();
         for (Map<String, Object> m : items(sample, "customers")) {
@@ -196,6 +207,48 @@ public class SampleDataService {
             }
         }
 
+        // Job cards (service jobs, repairs...). Statuses come from the template, applied just before this.
+        List<JobStatus> jobStatusList = jobStatusRepository.findByCompanyIdOrderBySortOrderAsc(companyId);
+        if (!jobStatusList.isEmpty()) {
+            Map<String, JobStatus> jobStatusByName = new HashMap<>();
+            for (JobStatus s : jobStatusList) {
+                jobStatusByName.put(s.getName().toLowerCase(), s);
+            }
+            int nextJobNo = jobRepository.maxJobNo(companyId);
+            for (Map<String, Object> m : items(sample, "jobs")) {
+                JobStatus js = jobStatusByName.getOrDefault(
+                        String.valueOf(m.get("status")).toLowerCase(), jobStatusList.get(0));
+                int created = num(m, "daysAgo", 1);
+                Job j = new Job();
+                j.setCompanyId(companyId);
+                j.setJobNo(++nextJobNo);
+                j.setTitle(str(m, "title"));
+                j.setDescription(str(m, "description"));
+                j.setStatusId(js.getId());
+                j.setCustomerId(customerIds.get(str(m, "customer")));
+                j.setAssignedUserId(ownerId);
+                j.setEstimateAmount(decimal(m, "estimate"));
+                j.setFinalAmount(decimal(m, "finalAmount"));
+                j.setDueDate(m.get("dueInDays") == null ? null
+                        : LocalDate.now().plusDays(num(m, "dueInDays", 0)));
+                if (js.getKind() == JobKind.DONE) {
+                    j.setCompletedAt(now.minus(num(m, "touchedDaysAgo", Math.max(created - 1, 0)), ChronoUnit.DAYS));
+                }
+                j.setCustomData(custom(m));
+                j.setCreatedBy(ownerId);
+                j.setCreatedAt(now.minus(created, ChronoUnit.DAYS));
+                j.setUpdatedAt(now.minus(num(m, "touchedDaysAgo", created), ChronoUnit.DAYS));
+                j = jobRepository.save(j);
+                sampleJobs.add(j.getId());
+
+                jobNote(companyId, j.getId(), "STATUS", "Job created", ownerId, j.getCreatedAt());
+                String note = str(m, "note");
+                if (note != null) {
+                    jobNote(companyId, j.getId(), "NOTE", note, ownerId, j.getCreatedAt().plus(15, ChronoUnit.MINUTES));
+                }
+            }
+        }
+
         // Make sure every insert is written, then mark all of it as demo data
         leadRepository.flush();
         mark("customer", companyId, sampleCustomers);
@@ -203,6 +256,7 @@ public class SampleDataService {
         mark("task", companyId, sampleTasks);
         mark("payment", companyId, samplePayments);
         mark("inventory_item", companyId, sampleItems);
+        mark("job", companyId, sampleJobs);
         return true;
     }
 
@@ -227,6 +281,17 @@ public class SampleDataService {
         activityRepository.save(a);
     }
 
+    private void jobNote(Long companyId, Long jobId, String kind, String content, Long userId, Instant at) {
+        JobNote n = new JobNote();
+        n.setCompanyId(companyId);
+        n.setJobId(jobId);
+        n.setKind(kind);
+        n.setContent(content);
+        n.setCreatedBy(userId);
+        n.setCreatedAt(at);
+        jobNoteRepository.save(n);
+    }
+
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> items(Map<String, Object> sample, String key) {
         Object value = sample.get(key);
@@ -246,5 +311,9 @@ public class SampleDataService {
 
     private static int num(Map<String, Object> m, String key, int fallback) {
         return m.get(key) instanceof Number n ? n.intValue() : fallback;
+    }
+
+    private static BigDecimal decimal(Map<String, Object> m, String key) {
+        return m.get(key) == null ? null : new BigDecimal(String.valueOf(m.get(key)));
     }
 }

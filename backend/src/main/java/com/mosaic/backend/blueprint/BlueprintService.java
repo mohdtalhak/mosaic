@@ -5,6 +5,9 @@ import com.mosaic.backend.common.TenantContext;
 import com.mosaic.backend.company.Company;
 import com.mosaic.backend.company.CompanyRepository;
 import com.mosaic.backend.customfield.*;
+import com.mosaic.backend.job.JobKind;
+import com.mosaic.backend.job.JobStatus;
+import com.mosaic.backend.job.JobStatusRepository;
 import com.mosaic.backend.lead.LeadRepository;
 import com.mosaic.backend.pipeline.PipelineStage;
 import com.mosaic.backend.pipeline.PipelineStageRepository;
@@ -34,6 +37,7 @@ public class BlueprintService {
     private final LeadRepository leadRepository;
     private final CompanyRepository companyRepository;
     private final WorkflowRuleRepository ruleRepository;
+    private final JobStatusRepository jobStatusRepository;
     private final SampleDataService sampleDataService;
 
     public List<BlueprintResponse> list() {
@@ -158,6 +162,28 @@ public class BlueprintService {
             rule.setAssignTo(AssignTarget.valueOf((String) w.getOrDefault("assignTo", "LEAD_ASSIGNEE")));
             ruleRepository.save(rule);
             rulesAdded++;
+        }
+
+        // 2c) Job statuses (service job cards, repair jobs...), only when the template uses the JOBS module
+        List<String> chosenModules = (List<String>) def.getOrDefault("modules", List.of());
+        List<Map<String, Object>> jobStatuses =
+                (List<Map<String, Object>>) def.getOrDefault("jobStatuses", List.of());
+        if (chosenModules.contains("JOBS") && !jobStatuses.isEmpty()) {
+            List<JobStatus> haveStatuses = jobStatusRepository.findByCompanyIdOrderBySortOrderAsc(companyId);
+            Set<String> haveNames = haveStatuses.stream()
+                    .map(s -> s.getName().toLowerCase()).collect(Collectors.toSet());
+            int jobOrder = haveStatuses.stream().mapToInt(JobStatus::getSortOrder).max().orElse(0);
+            for (Map<String, Object> js : jobStatuses) {
+                String name = (String) js.get("name");
+                if (haveNames.add(name.toLowerCase())) {
+                    JobStatus s = new JobStatus();
+                    s.setCompanyId(companyId);
+                    s.setName(name);
+                    s.setSortOrder(++jobOrder);
+                    s.setKind(JobKind.valueOf((String) js.getOrDefault("kind", "OPEN")));
+                    jobStatusRepository.save(s);
+                }
+            }
         }
 
         // 3) Remember which template this company uses

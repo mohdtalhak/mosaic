@@ -114,6 +114,7 @@ public class InventoryService {
         i.setNotes(clean(req.notes()));
         i.setCustomData(data);
         i.setUpdatedAt(Instant.now());
+        i.setSample(false);                     // an edited demo item now belongs to the owner
         return ItemResponse.from(items.save(i));
     }
 
@@ -129,6 +130,7 @@ public class InventoryService {
         i.setStatus(req.status());
         i.setReservedLeadId(leadId);            // only a reserved item points at a lead
         i.setUpdatedAt(Instant.now());
+        i.setSample(false);
         return ItemResponse.from(items.save(i));
     }
 

@@ -13,6 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,6 +25,7 @@ public class BlueprintSeeder implements ApplicationRunner {
 
     private static final Set<String> FIELD_TYPES = Set.of("TEXT", "NUMBER", "DATE", "BOOLEAN", "DROPDOWN");
     private static final Set<String> ENTITY_TYPES = Set.of("CUSTOMER", "LEAD", "ITEM", "JOB", "APPOINTMENT");
+    private static final Set<String> JOB_KINDS = Set.of("OPEN", "DONE", "CANCELLED");
     private static final Set<String> KNOWN_MODULES = Set.of(
             "LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "APPOINTMENTS", "JOBS", "RENEWALS");
 
@@ -86,6 +88,7 @@ public class BlueprintSeeder implements ApplicationRunner {
         List<Map<String, Object>> fields = maps(def, "fields");
         List<Map<String, Object>> workflows = maps(def, "workflows");
         Map<String, Object> sample = (Map<String, Object>) def.getOrDefault("sample", Map.of());
+        List<String> modules = (List<String>) def.getOrDefault("modules", List.of());
 
         if (stages.size() < 2) {
             out.add("needs at least 2 stages");
@@ -116,6 +119,29 @@ public class BlueprintSeeder implements ApplicationRunner {
             }
         }
 
+        // job statuses: unique names, valid kinds, at least one open and one done status
+        List<Map<String, Object>> jobStatuses = maps(def, "jobStatuses");
+        Set<String> jobStatusNames = new HashSet<>();
+        boolean hasOpen = false, hasDone = false;
+        for (Map<String, Object> js : jobStatuses) {
+            String jsName = (String) js.get("name");
+            String kind = String.valueOf(js.getOrDefault("kind", "OPEN"));
+            if (jsName == null || !jobStatusNames.add(jsName.toLowerCase())) {
+                out.add("job status missing a name or used twice: " + js);
+            }
+            if (!JOB_KINDS.contains(kind)) {
+                out.add("job status '" + jsName + "' has a bad kind: " + kind);
+            }
+            hasOpen |= kind.equals("OPEN");
+            hasDone |= kind.equals("DONE");
+        }
+        if (modules.contains("JOBS") && jobStatuses.isEmpty()) {
+            out.add("the JOBS module needs jobStatuses");
+        }
+        if (!jobStatuses.isEmpty() && (!hasOpen || !hasDone)) {
+            out.add("jobStatuses needs at least one OPEN and one DONE status");
+        }
+
         List<Map<String, Object>> sampleLeads = maps(sample, "leads");
         List<String> customerNames = maps(sample, "customers").stream().map(c -> (String) c.get("name")).toList();
         List<String> leadNames = sampleLeads.stream().map(l -> (String) l.get("name")).toList();
@@ -137,6 +163,15 @@ public class BlueprintSeeder implements ApplicationRunner {
                 out.add("sample item '" + i.get("name") + "' is reserved for a missing lead: " + i.get("reservedFor"));
             }
         }
+        for (Map<String, Object> j : maps(sample, "jobs")) {
+            if (!jobStatusNames.contains(String.valueOf(j.get("status")).toLowerCase())) {
+                out.add("sample job '" + j.get("title") + "' uses an unknown status: " + j.get("status"));
+            }
+            if (j.get("customer") != null && !customerNames.contains(j.get("customer"))) {
+                out.add("sample job '" + j.get("title") + "' points at a missing customer: " + j.get("customer"));
+            }
+            checkCustom(out, "JOB", j, fieldByKey);
+        }
         for (Map<String, Object> t : maps(sample, "tasks")) {
             if (t.get("lead") != null && !leadNames.contains(t.get("lead"))) {
                 out.add("sample task '" + t.get("title") + "' points at a missing lead: " + t.get("lead"));
@@ -151,8 +186,8 @@ public class BlueprintSeeder implements ApplicationRunner {
             }
         }
 
-        for (Object m : (List<?>) def.getOrDefault("modules", List.of())) {
-            if (!KNOWN_MODULES.contains(String.valueOf(m))) {
+        for (String m : modules) {
+            if (!KNOWN_MODULES.contains(m)) {
                 log.warn("Template uses an unusual module name: {}", m);
             }
         }

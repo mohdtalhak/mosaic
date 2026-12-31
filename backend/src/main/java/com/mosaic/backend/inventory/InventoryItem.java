@@ -46,6 +46,10 @@ public class InventoryItem extends TenantEntity {
     @Column(name = "custom_data", columnDefinition = "jsonb", nullable = false)
     private Map<String, Object> customData = new HashMap<>();
 
+    // true for demo items; any real change turns it off so "clear sample data" leaves the item alone
+    @Column(name = "is_sample", nullable = false)
+    private boolean sample;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 }

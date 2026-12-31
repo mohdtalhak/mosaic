@@ -17,9 +17,10 @@ public interface InventoryItemRepository extends JpaRepository<InventoryItem, Lo
 
     Optional<InventoryItem> findByCompanyIdAndSku(Long companyId, String sku);
 
-    // One atomic statement: two people taking stock at the same time can never push it below zero
+    // One atomic statement: two people taking stock at the same time can never push it below zero.
+    // Touching a demo item makes it a real one.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update InventoryItem i set i.quantity = i.quantity + :delta, i.updatedAt = :now "
+    @Query("update InventoryItem i set i.quantity = i.quantity + :delta, i.updatedAt = :now, i.sample = false "
             + "where i.id = :id and i.companyId = :cid and i.quantity + :delta >= 0")
     int adjust(@Param("id") Long id, @Param("cid") Long companyId,
                @Param("delta") int delta, @Param("now") Instant now);
