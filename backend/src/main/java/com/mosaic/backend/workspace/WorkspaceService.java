@@ -18,7 +18,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WorkspaceService {
 
-    public static final List<String> ALL_MODULES = List.of("LEADS", "CUSTOMERS", "TASKS", "PAYMENTS");
+    public static final List<String> ALL_MODULES = List.of(
+            "LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "APPOINTMENTS", "JOBS", "RENEWALS");
 
     private static final Map<String, String> DEFAULT_LABELS = new LinkedHashMap<>();
 
@@ -31,6 +32,25 @@ public class WorkspaceService {
         DEFAULT_LABELS.put("tasks", "Tasks");
         DEFAULT_LABELS.put("payment", "Payment");
         DEFAULT_LABELS.put("payments", "Payments");
+        // stock
+        DEFAULT_LABELS.put("item", "Item");
+        DEFAULT_LABELS.put("items", "Items");
+        DEFAULT_LABELS.put("inventory", "Stock");
+        DEFAULT_LABELS.put("sku", "SKU");
+        DEFAULT_LABELS.put("statusAvailable", "Available");
+        DEFAULT_LABELS.put("statusReserved", "Reserved");
+        DEFAULT_LABELS.put("statusSold", "Sold");
+        DEFAULT_LABELS.put("statusInactive", "Inactive");
+        // jobs and the person who does the work
+        DEFAULT_LABELS.put("job", "Job");
+        DEFAULT_LABELS.put("jobs", "Jobs");
+        DEFAULT_LABELS.put("jobPrefix", "JC");
+        DEFAULT_LABELS.put("staff", "Staff");
+        // appointments and renewals
+        DEFAULT_LABELS.put("appointment", "Appointment");
+        DEFAULT_LABELS.put("appointments", "Appointments");
+        DEFAULT_LABELS.put("renewal", "Renewal");
+        DEFAULT_LABELS.put("renewals", "Renewals");
     }
 
     private final CompanyRepository companyRepository;

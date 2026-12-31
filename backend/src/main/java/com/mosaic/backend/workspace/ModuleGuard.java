@@ -15,11 +15,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ModuleGuard implements HandlerInterceptor {
 
-    // Staff (mechanics, technicians...) only get tasks, stock and their own jobs.
+    // Staff (mechanics, technicians...) get tasks, stock, their own jobs and their own appointments.
     // Everything below is closed to them.
     private static final List<String> CLOSED_TO_STAFF = List.of(
             "/api/leads", "/api/customers", "/api/payments", "/api/dashboard",
-            "/api/team", "/api/ai", "/api/export", "/api/import", "/api/report", "/api/billing");
+            "/api/team", "/api/ai", "/api/export", "/api/import", "/api/report", "/api/billing",
+            "/api/renewals");
 
     private final WorkspaceService workspaceService;
 
@@ -63,6 +64,8 @@ public class ModuleGuard implements HandlerInterceptor {
         if (isUnder(path, "/api/payments")) return "PAYMENTS";
         if (isUnder(path, "/api/inventory")) return "INVENTORY";
         if (isUnder(path, "/api/jobs")) return "JOBS";
+        if (isUnder(path, "/api/appointments")) return "APPOINTMENTS";
+        if (isUnder(path, "/api/renewals")) return "RENEWALS";
         return null;
     }
 

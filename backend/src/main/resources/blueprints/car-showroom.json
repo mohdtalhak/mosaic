@@ -9,15 +9,23 @@
       "Enquiry", "Test drive booked", "Test drive done", "Quotation sent", "Negotiation",
       "Finance or loan", "Booking token paid", "Delivery scheduled", "Delivered", "Lost"
     ],
-    "modules": ["LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "JOBS"],
+    "modules": ["LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "APPOINTMENTS", "JOBS", "RENEWALS"],
     "labels": {
       "lead": "Enquiry", "leads": "Enquiries",
       "item": "Car", "items": "Cars", "inventory": "Showroom stock", "sku": "Stock no.",
       "job": "Service job", "jobs": "Service jobs", "jobPrefix": "JC",
+      "appointment": "Appointment", "appointments": "Appointments",
+      "renewal": "Renewal", "renewals": "Renewals",
       "staff": "Mechanic",
       "statusAvailable": "In stock", "statusReserved": "Reserved",
       "statusSold": "Sold", "statusInactive": "Not for sale"
     },
+    "appointmentTypes": ["Test drive", "Showroom visit", "Finance meeting", "Delivery handover", "Service drop-off"],
+    "renewalTypes": ["Insurance renewal", "Next service", "Warranty expiry", "PUC certificate", "Extended warranty"],
+    "renewalRules": [
+      { "title": "Next service due", "kind": "Next service", "afterMonths": 6, "remindDaysBefore": 7,
+        "dateField": "next_service_date", "matchField": "service_type", "matchValues": ["Periodic service"] }
+    ],
     "jobStatuses": [
       { "name": "Booked", "kind": "OPEN" },
       { "name": "Vehicle received", "kind": "OPEN" },
@@ -79,7 +87,12 @@
         "options": ["Customer drop-off", "Pickup needed"] },
       { "entityType": "JOB", "key": "insurance_claim", "label": "Insurance claim", "type": "DROPDOWN",
         "options": ["Yes", "No"] },
-      { "entityType": "JOB", "key": "next_service_date", "label": "Next service due", "type": "DATE" }
+      { "entityType": "JOB", "key": "next_service_date", "label": "Next service due", "type": "DATE" },
+
+      { "entityType": "APPOINTMENT", "key": "vehicle_model", "label": "Car", "type": "TEXT" },
+      { "entityType": "APPOINTMENT", "key": "licence_seen", "label": "Driving licence checked", "type": "DROPDOWN",
+        "options": ["Yes", "No"] },
+      { "entityType": "APPOINTMENT", "key": "extra_people", "label": "People coming along", "type": "NUMBER" }
     ],
     "workflows": [
       { "name": "Follow up on new enquiry", "trigger": "LEAD_CREATED", "assignTo": "LEAD_ASSIGNEE",
@@ -249,6 +262,39 @@
           "daysAgo": 8, "touchedDaysAgo": 7, "estimate": 14500, "finalAmount": 14500,
           "custom": { "reg_no": "MH01AB0005", "vehicle_model": "Venue", "odometer_km": 620,
                       "service_type": "Accessories fitting", "pickup_drop": "Customer drop-off" } }
+      ],
+      "appointments": [
+        { "title": "Seltos test drive", "type": "Test drive", "lead": "Neha Kulkarni",
+          "inDays": 0, "at": "11:00", "durationMin": 45, "location": "Showroom",
+          "note": "Prefers the automatic.",
+          "custom": { "vehicle_model": "Seltos", "licence_seen": "No", "extra_people": 2 } },
+        { "title": "Creta diesel test drive", "type": "Test drive", "lead": "Amit Verma",
+          "inDays": 1, "at": "12:00", "durationMin": 45, "location": "Showroom",
+          "custom": { "vehicle_model": "Creta" } },
+        { "title": "XUV700 test drive", "type": "Test drive", "lead": "Imran Qureshi",
+          "inDays": -2, "at": "16:00", "durationMin": 60, "status": "DONE",
+          "note": "Loved it. Quotation to follow.",
+          "custom": { "vehicle_model": "XUV700", "licence_seen": "Yes" } },
+        { "title": "Loan paperwork meeting", "type": "Finance meeting", "customer": "Meera Kapoor",
+          "inDays": 1, "at": "15:00", "durationMin": 30, "location": "Showroom cabin" },
+        { "title": "Nexon EV delivery handover", "type": "Delivery handover", "customer": "Sana Sheikh",
+          "inDays": 3, "at": "17:00", "durationMin": 60, "location": "Showroom" },
+        { "title": "Price discussion visit", "type": "Showroom visit", "lead": "Rohan Mehta",
+          "inDays": -1, "at": "18:00", "durationMin": 30, "note": "Did he come? Nobody marked the outcome." },
+        { "title": "Periodic service drop-off", "type": "Service drop-off", "customer": "Meera Kapoor",
+          "inDays": 3, "at": "09:30", "durationMin": 15, "location": "Service bay" }
+      ],
+      "renewals": [
+        { "title": "First free service", "kind": "Next service", "customer": "Karan Desai",
+          "dueInDays": 12, "remindDaysBefore": 15, "notes": "Venue, due at 1,000 km or 1 month" },
+        { "title": "Insurance renewal, Hyundai i20", "kind": "Insurance renewal", "customer": "Arjun Rao",
+          "dueInDays": 9, "remindDaysBefore": 15, "repeatMonths": 12 },
+        { "title": "PUC certificate expiry", "kind": "PUC certificate", "customer": "Farhan Ali",
+          "dueInDays": -4, "remindDaysBefore": 7, "repeatMonths": 6 },
+        { "title": "Extended warranty expiry", "kind": "Warranty expiry", "customer": "Rahul Bhosale",
+          "dueInDays": 45, "remindDaysBefore": 30 },
+        { "title": "Next service due", "kind": "Next service", "customer": "Meera Kapoor",
+          "dueInDays": 120, "remindDaysBefore": 7, "repeatMonths": 6 }
       ]
     }
   }
