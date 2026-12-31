@@ -12,6 +12,7 @@ import com.mosaic.backend.inventory.StockMovement;
 import com.mosaic.backend.inventory.StockMovementRepository;
 import com.mosaic.backend.job.JobDtos.*;
 import com.mosaic.backend.lead.LeadRepository;
+import com.mosaic.backend.notification.NotificationService;
 import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.workspace.WorkspaceService;
@@ -47,6 +48,7 @@ public class JobService {
     private final StockMovementRepository movements;
     private final WorkspaceService workspaceService;
     private final CustomFieldValidator fieldValidator;
+    private final NotificationService notifications;
 
     // ---------- reading ----------
 
@@ -136,6 +138,7 @@ public class JobService {
         apply(j, req, data);
         j = jobRepo.save(j);
         note(companyId, j.getId(), "STATUS", "Job created", userId);
+        notifyAssigned(j, null, userId);
         return detail(j, true);
     }
 
@@ -145,8 +148,11 @@ public class JobService {
         checkReferences(j.getCompanyId(), req);
         Map<String, Object> data = customData(req);
         fieldValidator.validate(EntityType.JOB, data);
+        Long before = j.getAssignedUserId();
         apply(j, req, data);
-        return detail(jobRepo.save(j), true);
+        j = jobRepo.save(j);
+        notifyAssigned(j, before, userId);
+        return detail(j, true);
     }
 
     @Transactional
@@ -163,6 +169,10 @@ public class JobService {
             touch(j);
             jobRepo.save(j);
             note(companyId, j.getId(), "STATUS", "Status: " + oldName + " to " + next.getName(), userId);
+            // Any status with "ready" in its name (Ready for delivery, Ready for pickup...) tells the team
+            if (next.getName().toLowerCase().contains("ready")) {
+                notifyReady(j, next, userId);
+            }
         }
         return detail(j, !staff);
     }
@@ -178,10 +188,12 @@ public class JobService {
             }
             who = userRepository.findById(targetUserId).map(AppUser::getFullName).orElse("?");
         }
+        Long before = j.getAssignedUserId();
         j.setAssignedUserId(targetUserId);
         touch(j);
         jobRepo.save(j);
         note(companyId, j.getId(), "STATUS", "Assigned to " + who, actorId);
+        notifyAssigned(j, before, actorId);
         return detail(j, true);
     }
 
@@ -227,6 +239,8 @@ public class JobService {
         p.setCreatedBy(userId);
         partRepo.save(p);
 
+        inventory.findByIdAndCompanyId(itemId, companyId).ifPresent(notifications::lowStock);
+
         Job fresh = find(id, userId, staff);    // the stock update cleared the session, so load the job again
         touch(fresh);
         jobRepo.save(fresh);
@@ -268,6 +282,30 @@ public class JobService {
             throw new ResourceNotFoundException("Job not found");
         }
         return j;
+    }
+
+    // Tell the new assignee, unless they did it themselves or already had the job
+    private void notifyAssigned(Job j, Long previousAssignee, Long actorId) {
+        Long to = j.getAssignedUserId();
+        if (to == null || to.equals(actorId) || to.equals(previousAssignee)) {
+            return;
+        }
+        notifications.toUser(j.getCompanyId(), to, "JOB_ASSIGNED",
+                "Job " + code(j.getJobNo()) + " assigned to you", j.getTitle(), "JOB", j.getId(), null);
+    }
+
+    // Whoever opened the job, whoever works on it, and the owners and managers (not the person who did it)
+    private void notifyReady(Job j, JobStatus status, Long actorId) {
+        String title = "Job " + code(j.getJobNo()) + " is " + status.getName().toLowerCase();
+        String key = "job-ready-" + j.getId() + "-" + status.getId() + "-" + LocalDate.now();
+        Set<Long> people = new HashSet<>();
+        if (j.getCreatedBy() != null) people.add(j.getCreatedBy());
+        if (j.getAssignedUserId() != null) people.add(j.getAssignedUserId());
+        people.remove(actorId);
+        for (Long to : people) {
+            notifications.toUser(j.getCompanyId(), to, "JOB_READY", title, j.getTitle(), "JOB", j.getId(), key);
+        }
+        notifications.toManagers(j.getCompanyId(), actorId, "JOB_READY", title, j.getTitle(), "JOB", j.getId(), key);
     }
 
     private void apply(Job j, JobRequest req, Map<String, Object> data) {

@@ -4,6 +4,7 @@ import com.mosaic.backend.common.ResourceNotFoundException;
 import com.mosaic.backend.common.TenantContext;
 import com.mosaic.backend.customer.CustomerRepository;
 import com.mosaic.backend.lead.LeadRepository;
+import com.mosaic.backend.notification.NotificationService;
 import com.mosaic.backend.user.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,10 +21,11 @@ public class TaskService {
     private final AppUserRepository userRepository;
     private final LeadRepository leadRepository;
     private final CustomerRepository customerRepository;
+    private final NotificationService notifications;
 
     public List<TaskResponse> list(TaskStatus status, Long assignedUserId, Long leadId,
                                    Long customerId, boolean mine, Long currentUserId, boolean salesperson) {
-        // salespeople always see only their own tasks, whatever filter they send
+        // salespeople (and staff) always see only their own tasks, whatever filter they send
         Long assignee = (salesperson || mine) ? currentUserId : assignedUserId;
         return taskRepository.findByCompanyIdOrderByDueDateAscCreatedAtDesc(TenantContext.get())
                 .stream()
@@ -48,15 +50,20 @@ public class TaskService {
         t.setCompanyId(companyId);              // from the token, never from the request
         t.setCreatedBy(currentUserId);
         apply(t, req, currentUserId, salesperson);
-        return TaskResponse.from(taskRepository.save(t));
+        Task saved = taskRepository.save(t);
+        notifyAssignee(saved, null, currentUserId);
+        return TaskResponse.from(saved);
     }
 
     @Transactional
     public TaskResponse update(Long id, TaskRequest req, Long currentUserId, boolean salesperson) {
         Task t = find(id, currentUserId, salesperson);
         checkReferences(t.getCompanyId(), req);
+        Long before = t.getAssignedUserId();
         apply(t, req, currentUserId, salesperson);
-        return TaskResponse.from(taskRepository.save(t));
+        Task saved = taskRepository.save(t);
+        notifyAssignee(saved, before, currentUserId);
+        return TaskResponse.from(saved);
     }
 
     @Transactional
@@ -80,6 +87,16 @@ public class TaskService {
             throw new ResourceNotFoundException("Task not found");
         }
         return t;
+    }
+
+    // Tell the new assignee, unless they gave the task to themselves or already had it
+    private void notifyAssignee(Task t, Long previousAssignee, Long actorId) {
+        Long to = t.getAssignedUserId();
+        if (to == null || to.equals(actorId) || to.equals(previousAssignee)) {
+            return;
+        }
+        notifications.toUser(t.getCompanyId(), to, "TASK_ASSIGNED", "New task: " + t.getTitle(),
+                t.getDueDate() == null ? null : "Due " + t.getDueDate(), "TASK", t.getId(), null);
     }
 
     // Every id that comes from the request must belong to the caller's own company
