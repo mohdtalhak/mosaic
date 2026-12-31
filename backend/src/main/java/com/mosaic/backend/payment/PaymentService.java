@@ -4,6 +4,7 @@ import com.mosaic.backend.common.ResourceNotFoundException;
 import com.mosaic.backend.common.TenantContext;
 import com.mosaic.backend.customer.CustomerRepository;
 import com.mosaic.backend.lead.LeadRepository;
+import com.mosaic.backend.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final CustomerRepository customerRepository;
     private final LeadRepository leadRepository;
+    private final NotificationService notifications;
 
     public List<PaymentResponse> list(PaymentStatus status, Long customerId, Long leadId) {
         return paymentRepository.findByCompanyIdOrderByCreatedAtDesc(TenantContext.get()).stream()
@@ -82,7 +84,11 @@ public class PaymentService {
             p.setReference(req.reference().trim());
         }
         p.setUpdatedAt(Instant.now());
-        return PaymentResponse.from(paymentRepository.save(p));
+        Payment saved = paymentRepository.save(p);
+        notifications.toManagers(saved.getCompanyId(), NotificationService.currentUserId(),
+                "PAYMENT_RECEIVED", "Payment received: " + saved.getAmount().stripTrailingZeros().toPlainString(),
+                saved.getNote(), "PAYMENT", saved.getId(), null);
+        return PaymentResponse.from(saved);
     }
 
     @Transactional

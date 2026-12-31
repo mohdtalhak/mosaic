@@ -29,6 +29,7 @@ import java.util.Comparator;
 import com.mosaic.backend.workflow.WorkflowEngine;
 import com.mosaic.backend.activity.ActivityService;
 import com.mosaic.backend.activity.ActivityType;
+import com.mosaic.backend.notification.NotificationService;   // NEW
 
 @Service
 @RequiredArgsConstructor
@@ -43,6 +44,7 @@ public class LeadService {
     private final CustomFieldRepository customFieldRepository;
     private final WorkflowEngine workflowEngine;
     private final ActivityService activityService;
+    private final NotificationService notifications;            // NEW
 
     public PageResult<LeadResponse> list(Long stageId, String q, String sort, String dir,
                                          Integer page, Integer size) {
@@ -95,6 +97,7 @@ public class LeadService {
         Lead saved = leadRepository.save(l);
         activityService.logForLead(saved, ActivityType.CREATED, "Lead created");
         workflowEngine.leadCreated(saved);
+        notifyAssigned(saved, null);            // NEW
         return toResponse(saved);
     }
 
@@ -102,8 +105,11 @@ public class LeadService {
     public LeadResponse update(Long id, LeadRequest req) {
         Lead l = find(id);
         checkReferences(l.getCompanyId(), req);
+        Long assignedBefore = l.getAssignedUserId();   // NEW
         apply(l, req);                          // the stage is changed only through move()
-        return toResponse(leadRepository.save(l));
+        Lead saved = leadRepository.save(l);
+        notifyAssigned(saved, assignedBefore);  // NEW
+        return toResponse(saved);
     }
 
     @Transactional
@@ -134,6 +140,16 @@ public class LeadService {
     private Lead find(Long id) {
         return leadRepository.findByIdAndCompanyId(id, TenantContext.get())
                 .orElseThrow(() -> new ResourceNotFoundException("Lead not found"));
+    }
+
+    // NEW: tell the person a lead was handed to, unless they did it themselves or already had it
+    private void notifyAssigned(Lead l, Long previousAssignee) {
+        Long to = l.getAssignedUserId();
+        if (to == null || to.equals(previousAssignee) || to.equals(NotificationService.currentUserId())) {
+            return;
+        }
+        notifications.toUser(l.getCompanyId(), to, "LEAD_ASSIGNED", "New lead: " + l.getFullName(),
+                l.getSource() == null ? null : "Source: " + l.getSource(), "LEAD", l.getId(), null);
     }
 
     private LeadResponse toResponse(Lead l) {
