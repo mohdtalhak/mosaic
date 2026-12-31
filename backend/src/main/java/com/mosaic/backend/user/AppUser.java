@@ -1,38 +1,15 @@
 package com.mosaic.backend.user;
 
-import com.mosaic.backend.common.TenantEntity;
-import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
-import java.time.Instant;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.Optional;
 
-@Entity
-@Table(name = "app_user")
-@Getter @Setter
-public class AppUser extends TenantEntity {
-
-    @Column(name = "full_name", nullable = false)
-    private String fullName;
-
-    @Column(nullable = false, unique = true)
-    private String email;
-
-    @Column(name = "password_hash", nullable = false)
-    private String passwordHash;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role;
-
-    @Column(nullable = false)
-    private boolean active = true;
-
-    @Column(name = "password_changed_at")
-    private Instant passwordChangedAt;
-
-    @Column(name = "google_sub")
-    private String googleSub;
-
-    @Column(name = "email_verified", nullable = false)
-    private boolean emailVerified;
+public interface AppUserRepository extends JpaRepository<AppUser, Long> {
+    boolean existsByEmail(String email);
+    boolean existsByEmailIgnoreCase(String email);
+    Optional<AppUser> findByEmail(String email);
+    boolean existsByIdAndCompanyId(Long id, Long companyId);
+    java.util.List<AppUser> findByCompanyIdOrderByCreatedAtAsc(Long companyId);
+    Optional<AppUser> findByIdAndCompanyId(Long id, Long companyId);
+    Optional<AppUser> findFirstByCompanyIdAndRoleOrderByIdAsc(Long companyId, Role role);
+    Optional<AppUser> findByEmailIgnoreCase(String email);
 }

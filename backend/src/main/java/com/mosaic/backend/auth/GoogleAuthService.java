@@ -6,8 +6,10 @@ import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -18,6 +20,7 @@ public class GoogleAuthService {
     private final AppUserRepository userRepository;
     private final AuthService authService;
     private final JwtService jwtService;
+    private final PasswordEncoder passwordEncoder;
 
     // Empty means this Google email has no Mosaic account yet.
     @Transactional
@@ -34,7 +37,14 @@ public class GoogleAuthService {
             throw new BadCredentialsException("This email is linked to a different Google account");
         }
         // First Google login for an existing account: Google has proven the email, so link it
-        if (user.getGoogleSub() == null || !user.isEmailVerified()) {
+        boolean wasUnverified = !user.isEmailVerified();
+        if (user.getGoogleSub() == null || wasUnverified) {
+            if (wasUnverified) {
+                // Someone may have registered this email with a password before its real owner ever proved it.
+                // Throw that password away, so only the Google owner can get in. (Forgot password sets a new one.)
+                user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
+                user.setPasswordChangedAt(Instant.now());
+            }
             user.setGoogleSub(id.sub());
             user.setEmailVerified(true);
             userRepository.save(user);
