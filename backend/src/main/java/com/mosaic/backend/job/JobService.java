@@ -13,10 +13,12 @@ import com.mosaic.backend.inventory.StockMovementRepository;
 import com.mosaic.backend.job.JobDtos.*;
 import com.mosaic.backend.lead.LeadRepository;
 import com.mosaic.backend.notification.NotificationService;
+import com.mosaic.backend.renewal.RenewalService;
 import com.mosaic.backend.user.AppUser;
 import com.mosaic.backend.user.AppUserRepository;
 import com.mosaic.backend.workspace.WorkspaceService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j                                          // NEW
 @Service
 @RequiredArgsConstructor
 public class JobService {
@@ -49,6 +52,7 @@ public class JobService {
     private final WorkspaceService workspaceService;
     private final CustomFieldValidator fieldValidator;
     private final NotificationService notifications;
+    private final RenewalService renewals;      // NEW
 
     // ---------- reading ----------
 
@@ -172,6 +176,14 @@ public class JobService {
             // Any status with "ready" in its name (Ready for delivery, Ready for pickup...) tells the team
             if (next.getName().toLowerCase().contains("ready")) {
                 notifyReady(j, next, userId);
+            }
+            // NEW: a finished job can create renewal reminders (next service due...). A problem here never stops the status change.
+            if (next.getKind() == JobKind.DONE) {
+                try {
+                    renewals.onJobDone(j);
+                } catch (Exception e) {
+                    log.warn("Renewal rules for job {} failed: {}", j.getId(), e.getMessage());
+                }
             }
         }
         return detail(j, !staff);

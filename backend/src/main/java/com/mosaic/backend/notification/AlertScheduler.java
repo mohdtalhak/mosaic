@@ -1,5 +1,6 @@
 package com.mosaic.backend.notification;
 
+import com.mosaic.backend.renewal.RenewalService;
 import com.mosaic.backend.workspace.WorkspaceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,13 +10,17 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The morning check (8:05): tasks due, jobs overdue, payments overdue. Every alert has a date in its
+ * The morning check (8:05): tasks due, jobs overdue, payments overdue, today's appointments,
+ * past appointments with no outcome, renewals that are due. Every alert has a date or an id in its
  * dedupe key, so running it twice on the same day creates nothing new.
  * Also tidies up old notifications at night.
  */
@@ -27,6 +32,7 @@ public class AlertScheduler {
     private final JdbcTemplate jdbc;
     private final NotificationService notifications;
     private final WorkspaceService workspaceService;
+    private final RenewalService renewalService;
 
     @Value("${mosaic.timezone:Asia/Kolkata}")
     private String timezone;
@@ -64,6 +70,12 @@ public class AlertScheduler {
         }
         if (workspaceService.isEnabled(companyId, "PAYMENTS")) {
             payments(companyId, today);
+        }
+        if (workspaceService.isEnabled(companyId, "APPOINTMENTS")) {
+            appointments(companyId, today);
+        }
+        if (workspaceService.isEnabled(companyId, "RENEWALS")) {
+            renewals(companyId, today);
         }
     }
 
@@ -126,6 +138,67 @@ public class AlertScheduler {
                     n + (n == 1 ? " payment is overdue" : " payments are overdue"),
                     "Total " + total.stripTrailingZeros().toPlainString(), "PAYMENTS", null,
                     "payments-overdue-" + today);
+        }
+    }
+
+    // "You have 3 appointments today" for each person, and a nudge for past ones nobody closed
+    private void appointments(Long companyId, LocalDate today) {
+        Timestamp dayStart = Timestamp.valueOf(today.atStartOfDay());
+        Timestamp dayEnd = Timestamp.valueOf(today.plusDays(1).atStartOfDay());
+        List<Map<String, Object>> todays = jdbc.queryForList(
+                "select assigned_user_id, count(*) as n, min(starts_at) as first_at from appointment "
+                        + "where company_id = ? and status = 'SCHEDULED' and assigned_user_id is not null "
+                        + "and starts_at >= ? and starts_at < ? group by assigned_user_id",
+                companyId, dayStart, dayEnd);
+        for (Map<String, Object> r : todays) {
+            long n = ((Number) r.get("n")).longValue();
+            LocalTime first = ((Timestamp) r.get("first_at")).toLocalDateTime().toLocalTime();
+            notifications.toUser(companyId, ((Number) r.get("assigned_user_id")).longValue(),
+                    "APPOINTMENTS_TODAY",
+                    "You have " + n + (n == 1 ? " appointment" : " appointments") + " today",
+                    "The first one is at " + first, "APPOINTMENTS", null, "appointments-" + today);
+        }
+
+        // finished more than a moment ago, still SCHEDULED, within the last 30 days
+        LocalDateTime now = LocalDateTime.now(ZoneId.of(timezone));
+        List<Map<String, Object>> open = jdbc.queryForList(
+                "select assigned_user_id, count(*) as n from appointment "
+                        + "where company_id = ? and status = 'SCHEDULED' "
+                        + "and starts_at + (duration_min * interval '1 minute') < ? and starts_at > ? "
+                        + "group by assigned_user_id",
+                companyId, Timestamp.valueOf(now), Timestamp.valueOf(now.minusDays(30)));
+        long total = 0;
+        for (Map<String, Object> r : open) {
+            long n = ((Number) r.get("n")).longValue();
+            total += n;
+            if (r.get("assigned_user_id") != null) {
+                notifications.toUser(companyId, ((Number) r.get("assigned_user_id")).longValue(),
+                        "APPOINTMENTS_OUTCOME",
+                        n + (n == 1 ? " past appointment needs" : " past appointments need") + " an outcome",
+                        "Mark them done, cancelled or no-show", "APPOINTMENTS", null,
+                        "appointments-outcome-me-" + today);
+            }
+        }
+        if (total > 0) {
+            notifications.toManagers(companyId, null, "APPOINTMENTS_OUTCOME",
+                    total + (total == 1 ? " past appointment needs" : " past appointments need") + " an outcome",
+                    "Mark them done, cancelled or no-show", "APPOINTMENTS", null,
+                    "appointments-outcome-" + today);
+        }
+    }
+
+    // Renewals: tasks and alerts for the ones entering their reminder window, plus an overdue count for managers
+    private void renewals(Long companyId, LocalDate today) {
+        renewalService.processReminders(companyId, today);
+
+        long overdue = jdbc.queryForObject(
+                "select count(*) from renewal where company_id = ? and status = 'OPEN' and due_date < ?",
+                Long.class, companyId, today);
+        if (overdue > 0) {
+            notifications.toManagers(companyId, null, "RENEWALS_OVERDUE",
+                    overdue + (overdue == 1 ? " renewal is overdue" : " renewals are overdue"),
+                    "Open the renewals list and filter by overdue", "RENEWALS", null,
+                    "renewals-overdue-" + today);
         }
     }
 }

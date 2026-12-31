@@ -3,6 +3,9 @@ package com.mosaic.backend.blueprint;
 import com.mosaic.backend.activity.Activity;
 import com.mosaic.backend.activity.ActivityRepository;
 import com.mosaic.backend.activity.ActivityType;
+import com.mosaic.backend.appointment.Appointment;
+import com.mosaic.backend.appointment.AppointmentRepository;
+import com.mosaic.backend.appointment.AppointmentStatus;
 import com.mosaic.backend.customer.Customer;
 import com.mosaic.backend.customer.CustomerRepository;
 import com.mosaic.backend.inventory.InventoryItem;
@@ -25,6 +28,8 @@ import com.mosaic.backend.payment.PaymentRepository;
 import com.mosaic.backend.payment.PaymentStatus;
 import com.mosaic.backend.pipeline.PipelineStage;
 import com.mosaic.backend.pipeline.PipelineStageRepository;
+import com.mosaic.backend.renewal.Renewal;
+import com.mosaic.backend.renewal.RenewalRepository;
 import com.mosaic.backend.task.Task;
 import com.mosaic.backend.task.TaskRepository;
 import com.mosaic.backend.task.TaskStatus;
@@ -39,6 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,6 +67,8 @@ public class SampleDataService {
     private final JobRepository jobRepository;
     private final JobStatusRepository jobStatusRepository;
     private final JobNoteRepository jobNoteRepository;
+    private final AppointmentRepository appointmentRepository;
+    private final RenewalRepository renewalRepository;
     private final JdbcTemplate jdbc;
 
     // Returns true if demo records were created. A company that already has data is left alone.
@@ -91,6 +99,8 @@ public class SampleDataService {
         List<Long> samplePayments = new ArrayList<>();
         List<Long> sampleItems = new ArrayList<>();
         List<Long> sampleJobs = new ArrayList<>();
+        List<Long> sampleAppointments = new ArrayList<>();
+        List<Long> sampleRenewals = new ArrayList<>();
 
         Map<String, Long> customerIds = new HashMap<>();
         for (Map<String, Object> m : items(sample, "customers")) {
@@ -249,6 +259,47 @@ public class SampleDataService {
             }
         }
 
+        // Appointments (test drives, visits...). "inDays" is days from today (negative means in the past),
+        // "at" is the time like "11:00". "lead" and "customer" name demo records.
+        for (Map<String, Object> m : items(sample, "appointments")) {
+            Appointment a = new Appointment();
+            a.setCompanyId(companyId);
+            a.setTitle(str(m, "title"));
+            a.setType(str(m, "type"));
+            a.setStartsAt(LocalDate.now().plusDays(num(m, "inDays", 0))
+                    .atTime(LocalTime.parse(m.get("at") == null ? "10:00" : str(m, "at"))));
+            a.setDurationMin(num(m, "durationMin", 30));
+            a.setStatus(m.get("status") == null ? AppointmentStatus.SCHEDULED
+                    : AppointmentStatus.valueOf(str(m, "status").toUpperCase()));
+            a.setCustomerId(customerIds.get(str(m, "customer")));
+            a.setLeadId(leadIds.get(str(m, "lead")));
+            a.setAssignedUserId(ownerId);
+            a.setLocation(str(m, "location"));
+            a.setNotes(str(m, "note"));
+            a.setCustomData(custom(m));
+            a.setCreatedBy(ownerId);
+            a.setCreatedAt(now.minus(1, ChronoUnit.DAYS));
+            sampleAppointments.add(appointmentRepository.save(a).getId());
+        }
+
+        // Renewals (insurance, next service, warranty...). The reminder task is created by the 8:05 job,
+        // and "clear demo data" removes it again.
+        for (Map<String, Object> m : items(sample, "renewals")) {
+            Renewal r = new Renewal();
+            r.setCompanyId(companyId);
+            r.setTitle(str(m, "title"));
+            r.setKind(str(m, "kind"));
+            r.setDueDate(LocalDate.now().plusDays(num(m, "dueInDays", 30)));
+            r.setCustomerId(customerIds.get(str(m, "customer")));
+            r.setLeadId(leadIds.get(str(m, "lead")));
+            r.setRemindDaysBefore(num(m, "remindDaysBefore", 7));
+            r.setRepeatMonths(m.get("repeatMonths") instanceof Number n ? n.intValue() : null);
+            r.setNotes(str(m, "notes"));
+            r.setCreatedBy(ownerId);
+            r.setCreatedAt(now.minus(1, ChronoUnit.DAYS));
+            sampleRenewals.add(renewalRepository.save(r).getId());
+        }
+
         // Make sure every insert is written, then mark all of it as demo data
         leadRepository.flush();
         mark("customer", companyId, sampleCustomers);
@@ -257,6 +308,8 @@ public class SampleDataService {
         mark("payment", companyId, samplePayments);
         mark("inventory_item", companyId, sampleItems);
         mark("job", companyId, sampleJobs);
+        mark("appointment", companyId, sampleAppointments);
+        mark("renewal", companyId, sampleRenewals);
         return true;
     }
 
