@@ -6,6 +6,7 @@ import com.mosaic.backend.customfield.CustomFieldValidator;
 import com.mosaic.backend.customfield.EntityType;
 import com.mosaic.backend.inventory.InventoryDtos.*;
 import com.mosaic.backend.lead.LeadRepository;
+import com.mosaic.backend.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class InventoryService {
     private final StockMovementRepository movements;
     private final LeadRepository leadRepository;
     private final CustomFieldValidator fieldValidator;
+    private final NotificationService notifications;
 
     public List<ItemResponse> list(InventoryStatus status, String category, String q, boolean lowStock) {
         String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
@@ -146,7 +148,11 @@ public class InventoryService {
             throw new IllegalArgumentException("Not enough stock. Only " + left + " left");
         }
         record(current.getCompanyId(), id, req.change(), clean(req.reason()), userId);
-        return ItemResponse.from(find(id));
+        InventoryItem fresh = find(id);
+        if (req.change() < 0) {
+            notifications.lowStock(fresh);
+        }
+        return ItemResponse.from(fresh);
     }
 
     public List<MovementResponse> movements(Long id) {
