@@ -38,7 +38,7 @@ public class TeamService {
         }
         Long companyId = TenantContext.get();   // from the token, never from the request
         String email = req.email().trim().toLowerCase();
-        if (userRepository.existsByEmail(email)) {
+        if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new IllegalArgumentException("Email already registered");
         }
         limiter.check("invite", companyId, 20, "Too many invites this hour. Please try again later.");
@@ -53,6 +53,9 @@ public class TeamService {
         u.setEmail(email);
         u.setPasswordHash(passwordEncoder.encode(googleOnly ? randomSecret() : req.password()));
         u.setRole(req.role());
+        // The owner chose this person and gave them a password, so password sign-in works right away.
+        // An invite-only person becomes verified when they first sign in with Google.
+        u.setEmailVerified(!googleOnly);
         AppUser saved = userRepository.save(u);
 
         inviteMailer.sendInvite(companyId, saved.getEmail(), saved.getFullName(), saved.getRole(), googleOnly);
