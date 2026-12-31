@@ -1,7 +1,7 @@
 {
   "code": "car-showroom",
   "name": "Car Showroom CRM",
-  "description": "Enquiries, test drives, stock, finance and bookings for car dealers",
+  "description": "Enquiries, test drives, stock, service jobs, finance and bookings for car dealers",
   "businessType": "CAR_SHOWROOM",
   "priceMonthly": 149,
   "definition": {
@@ -9,14 +9,25 @@
       "Enquiry", "Test drive booked", "Test drive done", "Quotation sent", "Negotiation",
       "Finance or loan", "Booking token paid", "Delivery scheduled", "Delivered", "Lost"
     ],
-    "modules": ["LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY"],
+    "modules": ["LEADS", "CUSTOMERS", "TASKS", "PAYMENTS", "INVENTORY", "JOBS"],
     "labels": {
       "lead": "Enquiry", "leads": "Enquiries",
       "item": "Car", "items": "Cars", "inventory": "Showroom stock", "sku": "Stock no.",
+      "job": "Service job", "jobs": "Service jobs", "jobPrefix": "JC",
       "staff": "Mechanic",
       "statusAvailable": "In stock", "statusReserved": "Reserved",
       "statusSold": "Sold", "statusInactive": "Not for sale"
     },
+    "jobStatuses": [
+      { "name": "Booked", "kind": "OPEN" },
+      { "name": "Vehicle received", "kind": "OPEN" },
+      { "name": "Inspection", "kind": "OPEN" },
+      { "name": "Estimate approved", "kind": "OPEN" },
+      { "name": "In progress", "kind": "OPEN" },
+      { "name": "Ready for delivery", "kind": "OPEN" },
+      { "name": "Delivered", "kind": "DONE" },
+      { "name": "Cancelled", "kind": "CANCELLED" }
+    ],
     "fields": [
       { "entityType": "LEAD", "key": "vehicle_model", "label": "Interested model", "type": "TEXT" },
       { "entityType": "LEAD", "key": "variant", "label": "Variant", "type": "TEXT" },
@@ -56,7 +67,19 @@
       { "entityType": "ITEM", "key": "km_driven", "label": "Km driven", "type": "NUMBER" },
       { "entityType": "ITEM", "key": "owners", "label": "Previous owners", "type": "NUMBER" },
       { "entityType": "ITEM", "key": "registration_no", "label": "Registration number", "type": "TEXT" },
-      { "entityType": "ITEM", "key": "insurance_expiry", "label": "Insurance expiry", "type": "DATE" }
+      { "entityType": "ITEM", "key": "insurance_expiry", "label": "Insurance expiry", "type": "DATE" },
+
+      { "entityType": "JOB", "key": "reg_no", "label": "Registration number", "type": "TEXT" },
+      { "entityType": "JOB", "key": "vehicle_model", "label": "Vehicle model", "type": "TEXT" },
+      { "entityType": "JOB", "key": "odometer_km", "label": "Odometer (km)", "type": "NUMBER" },
+      { "entityType": "JOB", "key": "service_type", "label": "Service type", "type": "DROPDOWN",
+        "options": ["Periodic service", "General repair", "Accident repair", "Warranty claim",
+                    "Accessories fitting", "Pre-delivery inspection", "Wash and detailing"] },
+      { "entityType": "JOB", "key": "pickup_drop", "label": "Pickup or drop", "type": "DROPDOWN",
+        "options": ["Customer drop-off", "Pickup needed"] },
+      { "entityType": "JOB", "key": "insurance_claim", "label": "Insurance claim", "type": "DROPDOWN",
+        "options": ["Yes", "No"] },
+      { "entityType": "JOB", "key": "next_service_date", "label": "Next service due", "type": "DATE" }
     ],
     "workflows": [
       { "name": "Follow up on new enquiry", "trigger": "LEAD_CREATED", "assignTo": "LEAD_ASSIGNEE",
@@ -85,7 +108,11 @@
         { "name": "Meera Kapoor", "email": "meera@example.com", "phone": "9876500009", "source": "Referral",
           "daysAgo": 40, "custom": { "budget": 900000, "preferred_contact": "Call" } },
         { "name": "Arjun Rao", "email": "arjun@example.com", "phone": "9876500010", "source": "Walk-in",
-          "daysAgo": 60, "custom": { "existing_vehicle": "Hyundai i20 2021", "preferred_contact": "Email" } }
+          "daysAgo": 60, "custom": { "existing_vehicle": "Hyundai i20 2021", "preferred_contact": "Email" } },
+        { "name": "Rahul Bhosale", "email": "rahul@example.com", "phone": "9876500011", "source": "Referral",
+          "daysAgo": 90, "custom": { "existing_vehicle": "Maruti Ertiga 2020", "preferred_contact": "WhatsApp" } },
+        { "name": "Farhan Ali", "email": "farhan@example.com", "phone": "9876500012", "source": "Walk-in",
+          "daysAgo": 120, "custom": { "existing_vehicle": "Maruti Baleno 2019", "preferred_contact": "Call" } }
       ],
       "leads": [
         { "name": "Amit Verma", "phone": "9876500001", "email": "amit@example.com", "source": "Walk-in",
@@ -188,7 +215,40 @@
         { "name": "Floor mats (all weather)", "sku": "GT-A102", "category": "Accessories", "quantity": 12,
           "price": 2500, "lowStockAt": 5, "daysAgo": 30 },
         { "name": "Dash camera 4K", "sku": "GT-A103", "category": "Accessories", "quantity": 2,
-          "price": 7500, "lowStockAt": 3, "daysAgo": 30 }
+          "price": 7500, "lowStockAt": 3, "daysAgo": 30 },
+        { "name": "Engine oil 5W-30 (4 L)", "sku": "GT-P201", "category": "Service parts", "quantity": 18,
+          "price": 2200, "lowStockAt": 6, "daysAgo": 30 },
+        { "name": "Brake pad set (front)", "sku": "GT-P202", "category": "Service parts", "quantity": 7,
+          "price": 3400, "lowStockAt": 4, "daysAgo": 30 },
+        { "name": "Oil filter", "sku": "GT-P203", "category": "Service parts", "quantity": 25,
+          "price": 450, "lowStockAt": 10, "daysAgo": 30 }
+      ],
+      "jobs": [
+        { "title": "Periodic service, 10,000 km", "customer": "Meera Kapoor", "status": "Booked",
+          "daysAgo": 0, "dueInDays": 3, "estimate": 4200,
+          "custom": { "reg_no": "MH04KL2211", "vehicle_model": "Sonet", "odometer_km": 9800,
+                      "service_type": "Periodic service", "pickup_drop": "Customer drop-off" } },
+        { "title": "AC not cooling", "customer": "Farhan Ali", "status": "Inspection",
+          "daysAgo": 1, "dueInDays": 2, "note": "Gas leak suspected. Check the condenser.",
+          "custom": { "reg_no": "MH02PQ4410", "vehicle_model": "Baleno", "odometer_km": 41200,
+                      "service_type": "General repair", "pickup_drop": "Pickup needed" } },
+        { "title": "Brake pads replacement and wheel alignment", "customer": "Arjun Rao", "status": "In progress",
+          "daysAgo": 2, "dueInDays": -1, "estimate": 8500, "note": "Customer says squealing noise while braking.",
+          "custom": { "reg_no": "MH01XY9999", "vehicle_model": "i20", "odometer_km": 43800,
+                      "service_type": "General repair", "pickup_drop": "Customer drop-off" } },
+        { "title": "Rear bumper dent and paint", "customer": "Rahul Bhosale", "status": "Estimate approved",
+          "daysAgo": 3, "dueInDays": 4, "estimate": 18000, "note": "Insurance surveyor visited, estimate approved.",
+          "custom": { "reg_no": "MH03RS7788", "vehicle_model": "Ertiga", "odometer_km": 52300,
+                      "service_type": "Accident repair", "insurance_claim": "Yes",
+                      "pickup_drop": "Customer drop-off" } },
+        { "title": "First free service", "customer": "Karan Desai", "status": "Ready for delivery",
+          "daysAgo": 2, "dueInDays": 0, "estimate": 0, "finalAmount": 0, "note": "Washed and ready. Call the customer.",
+          "custom": { "reg_no": "MH01AB0005", "vehicle_model": "Venue", "odometer_km": 1050,
+                      "service_type": "Periodic service", "pickup_drop": "Customer drop-off" } },
+        { "title": "Seat covers and floor mats fitting", "customer": "Karan Desai", "status": "Delivered",
+          "daysAgo": 8, "touchedDaysAgo": 7, "estimate": 14500, "finalAmount": 14500,
+          "custom": { "reg_no": "MH01AB0005", "vehicle_model": "Venue", "odometer_km": 620,
+                      "service_type": "Accessories fitting", "pickup_drop": "Customer drop-off" } }
       ]
     }
   }
