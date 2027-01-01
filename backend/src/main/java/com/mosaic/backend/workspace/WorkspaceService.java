@@ -71,6 +71,11 @@ public class WorkspaceService {
         return out;
     }
 
+    // True if the app knows this label key (template personalization uses this too)
+    public static boolean isLabelKey(String key) {
+        return key != null && DEFAULT_LABELS.containsKey(key);
+    }
+
     public boolean isEnabled(Long companyId, String module) {
         return companyRepository.findById(companyId)
                 .map(c -> c.getModules().contains(module))
