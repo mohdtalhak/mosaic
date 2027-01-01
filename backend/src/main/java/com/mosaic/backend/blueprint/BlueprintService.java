@@ -26,6 +26,7 @@ import com.mosaic.backend.workflow.AssignTarget;
 import com.mosaic.backend.workflow.WorkflowRule;
 import com.mosaic.backend.workflow.WorkflowRuleRepository;
 import com.mosaic.backend.workflow.WorkflowTrigger;
+import com.mosaic.backend.workspace.WorkspaceService;
 
 @Service
 @RequiredArgsConstructor
@@ -234,7 +235,8 @@ public class BlueprintService {
             Map<String, String> labels = new HashMap<>(
                     (Map<String, String>) def.getOrDefault("labels", Map.of()));
             for (Map.Entry<String, String> e : p.labels().entrySet()) {
-                if (!labels.containsKey(e.getKey())) {
+                // any label the app knows is allowed, even if this template's JSON does not list it
+                if (!WorkspaceService.isLabelKey(e.getKey())) {
                     throw new IllegalArgumentException("Unknown label: " + e.getKey());
                 }
                 String v = e.getValue();
