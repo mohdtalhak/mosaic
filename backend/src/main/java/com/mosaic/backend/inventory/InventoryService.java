@@ -7,15 +7,20 @@ import com.mosaic.backend.customfield.EntityType;
 import com.mosaic.backend.inventory.InventoryDtos.*;
 import com.mosaic.backend.lead.LeadRepository;
 import com.mosaic.backend.notification.NotificationService;
+import com.mosaic.backend.user.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +31,7 @@ public class InventoryService {
     private final LeadRepository leadRepository;
     private final CustomFieldValidator fieldValidator;
     private final NotificationService notifications;
+    private final AppUserRepository users;
 
     public List<ItemResponse> list(InventoryStatus status, String category, String q, boolean lowStock) {
         String needle = q == null || q.isBlank() ? null : q.trim().toLowerCase();
@@ -155,10 +161,27 @@ public class InventoryService {
         return ItemResponse.from(fresh);
     }
 
+    // Newest first. balanceAfter is worked out by walking back from the current quantity.
     public List<MovementResponse> movements(Long id) {
         InventoryItem i = find(id);
-        return movements.findByItemIdAndCompanyIdOrderByCreatedAtDesc(i.getId(), i.getCompanyId())
-                .stream().map(MovementResponse::from).toList();
+        List<StockMovement> list =
+                movements.findByItemIdAndCompanyIdOrderByCreatedAtDesc(i.getId(), i.getCompanyId());
+
+        Set<Long> userIds = list.stream().map(StockMovement::getCreatedBy)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> names = new HashMap<>();
+        if (!userIds.isEmpty()) {
+            users.findAllById(userIds).forEach(u -> names.put(u.getId(), u.getFullName()));
+        }
+
+        int balance = i.getQuantity();
+        List<MovementResponse> out = new ArrayList<>();
+        for (StockMovement m : list) {
+            String by = m.getCreatedBy() == null ? null : names.get(m.getCreatedBy());
+            out.add(MovementResponse.from(m, by, balance));
+            balance -= m.getDelta();
+        }
+        return out;
     }
 
     @Transactional

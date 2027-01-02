@@ -51,9 +51,16 @@ public final class InventoryDtos {
         }
     }
 
-    public record MovementResponse(Long id, int delta, String reason, Long createdBy, Instant createdAt) {
+    // balanceAfter = how many units the item had right after this movement
+    public record MovementResponse(Long id, int delta, String reason, Long createdBy, String createdByName,
+                                   Integer balanceAfter, Instant createdAt) {
+        public static MovementResponse from(StockMovement m, String createdByName, Integer balanceAfter) {
+            return new MovementResponse(m.getId(), m.getDelta(), m.getReason(), m.getCreatedBy(),
+                    createdByName, balanceAfter, m.getCreatedAt());
+        }
+
         public static MovementResponse from(StockMovement m) {
-            return new MovementResponse(m.getId(), m.getDelta(), m.getReason(), m.getCreatedBy(), m.getCreatedAt());
+            return from(m, null, null);
         }
     }
 
