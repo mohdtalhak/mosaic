@@ -10,7 +10,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import java.net.SocketTimeoutException;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -18,25 +20,32 @@ import java.util.Map;
 @Component
 public class GeminiClient implements AiClient {
 
-    private static final int TRIES_PER_MODEL = 3;
+    private static final int TRIES_PER_MODEL = 2;
 
     private final RestClient http;
     private final boolean enabled;
     private final String apiKey;
     private final String model;
     private final String fallbackModel;
+    private final int thinkingBudget;      // -1 = do not send (the model decides); 0 = thinking off
+    private final long totalBudgetMs;      // give up after this long in total
 
     public GeminiClient(@Value("${mosaic.ai.enabled:false}") boolean enabled,
                         @Value("${mosaic.ai.api-key:}") String apiKey,
                         @Value("${mosaic.ai.model:}") String model,
-                        @Value("${mosaic.ai.fallback-model:}") String fallbackModel) {
+                        @Value("${mosaic.ai.fallback-model:}") String fallbackModel,
+                        @Value("${mosaic.ai.thinking-budget:-1}") int thinkingBudget,
+                        @Value("${mosaic.ai.timeout-seconds:40}") int timeoutSeconds,
+                        @Value("${mosaic.ai.total-budget-seconds:60}") int totalBudgetSeconds) {
         this.enabled = enabled;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model == null ? "" : model.trim();
         this.fallbackModel = fallbackModel == null ? "" : fallbackModel.trim();
+        this.thinkingBudget = thinkingBudget;
+        this.totalBudgetMs = Math.max(10, totalBudgetSeconds) * 1000L;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        factory.setReadTimeout(Duration.ofSeconds(Math.max(5, timeoutSeconds)));
         this.http = RestClient.builder()
                 .baseUrl("https://generativelanguage.googleapis.com/v1beta")
                 .requestFactory(factory)
@@ -50,19 +59,32 @@ public class GeminiClient implements AiClient {
 
     @Override
     public String generateJson(String systemInstruction, String userMessage) {
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("temperature", 0);
+        config.put("responseMimeType", "application/json");
+        if (thinkingBudget >= 0) {
+            config.put("thinkingConfig", Map.of("thinkingBudget", thinkingBudget));
+        }
         Map<String, Object> body = Map.of(
                 "system_instruction", Map.of("parts", List.of(Map.of("text", systemInstruction))),
                 "contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", userMessage)))),
-                "generationConfig", Map.of("temperature", 0, "responseMimeType", "application/json"));
+                "generationConfig", config);
 
         List<String> models = fallbackModel.isBlank() || fallbackModel.equals(model)
                 ? List.of(model) : List.of(model, fallbackModel);
 
+        long start = System.currentTimeMillis();
         ResponseStatusException last = null;
         for (String m : models) {
             for (int attempt = 1; attempt <= TRIES_PER_MODEL; attempt++) {
+                if (System.currentTimeMillis() - start > totalBudgetMs) {
+                    log.warn("AI gave up: more than {} ms spent in total", totalBudgetMs);
+                    throw last != null ? last : unavailable(503);
+                }
                 try {
-                    return textOf(call(m, body));
+                    String answer = textOf(call(m, body));
+                    log.info("AI call ok (model {}, try {}) in {} ms", m, attempt, System.currentTimeMillis() - start);
+                    return answer;
                 } catch (RestClientResponseException e) {
                     int code = e.getStatusCode().value();
                     String text = e.getResponseBodyAsString();
@@ -81,6 +103,9 @@ public class GeminiClient implements AiClient {
                 } catch (RestClientException e) {
                     log.warn("AI request failed (model {}, try {}): {}", m, attempt, e.getMessage());
                     last = unavailable(503);
+                    if (e.getCause() instanceof SocketTimeoutException) {
+                        break;                      // it was too slow: another try would be slow too, use the backup
+                    }
                     if (attempt < TRIES_PER_MODEL) {
                         pause(attempt * 1500L);
                     }
