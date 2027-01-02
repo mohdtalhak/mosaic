@@ -27,6 +27,9 @@ public class MeController {
         Company c = companyRepository.findById(u.getCompanyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Company not found"));
 
+        boolean platformAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_PLATFORM_ADMIN".equals(a.getAuthority()));
+
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("userId", u.getId());
         out.put("companyId", u.getCompanyId());
@@ -34,6 +37,7 @@ public class MeController {
         out.put("email", u.getEmail());
         out.put("role", u.getRole().name());
         out.put("companyName", c.getName());
+        out.put("platformAdmin", platformAdmin);
         out.put("authorities", authentication.getAuthorities().toString());
         return out;
     }

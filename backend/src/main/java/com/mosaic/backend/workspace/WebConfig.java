@@ -29,8 +29,9 @@ public class WebConfig implements WebMvcConfigurer {
         // workflows and field changes: admin key only
         registry.addInterceptor(adminOnlyGuard).addPathPatterns(
                 "/api/workflows", "/api/workflows/**", "/api/custom-fields", "/api/custom-fields/**");
-        // billing first, so an expired company gets 402 before any module check
-        registry.addInterceptor(billingGuard).addPathPatterns("/api/**");
-        registry.addInterceptor(moduleGuard).addPathPatterns("/api/**");
+        // billing first, so an expired company gets 402 before any module check.
+        // The admin portal is not a workspace, so it skips both checks.
+        registry.addInterceptor(billingGuard).addPathPatterns("/api/**").excludePathPatterns("/api/admin/**");
+        registry.addInterceptor(moduleGuard).addPathPatterns("/api/**").excludePathPatterns("/api/admin/**");
     }
 }
