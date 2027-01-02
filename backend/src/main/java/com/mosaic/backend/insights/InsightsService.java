@@ -25,7 +25,7 @@ public class InsightsService {
 
     private static final long CACHE_SECONDS = 30 * 60;
     private static final long MIN_REFRESH_SECONDS = 2 * 60;
-    private static final int MAX_QUESTION = 400;
+    private static final int MAX_QUESTION = 1000;
     private static final int MAX_HISTORY = 6;
     private static final int MAX_HISTORY_TEXT = 500;
 

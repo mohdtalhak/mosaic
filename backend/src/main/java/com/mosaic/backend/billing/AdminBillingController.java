@@ -20,6 +20,7 @@ public class AdminBillingController {
     private final CompanyRepository companyRepository;
     private final BillingNotifier notifier;
     private final BillingReminderJob reminderJob;
+    private final BillingService billing;
 
     public record DaysRequest(Integer days) {}
 
@@ -85,6 +86,7 @@ public class AdminBillingController {
         guard.check(key);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("sent", reminderJob.run());
+        out.put("ranAt", Instant.now());
         return out;
     }
 
@@ -104,14 +106,19 @@ public class AdminBillingController {
         return d;
     }
 
-    private static Map<String, Object> describe(Company c) {
+    private Map<String, Object> describe(Company c) {
+        Instant now = Instant.now();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId());
         m.put("name", c.getName());
         m.put("planStatus", c.getPlanStatus());
-        m.put("effectiveStatus", BillingService.effectiveStatus(c, Instant.now()));
+        m.put("effectiveStatus", BillingService.effectiveStatus(c, now));
         m.put("trialEndsAt", c.getTrialEndsAt());
         m.put("paidUntil", c.getPaidUntil());
+        m.put("daysLeft", BillingService.daysLeft(c, now));
+        m.put("priceMonthly", billing.priceOf(c));
+        m.put("currency", "INR");
+        m.put("blocked", BillingService.isBlocked(c));
         return m;
     }
 }

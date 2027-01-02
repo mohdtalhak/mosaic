@@ -67,7 +67,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/settings").hasRole("OWNER")
                 .requestMatchers(HttpMethod.PUT, "/api/workspace/name").hasRole("OWNER")
                 .requestMatchers("/api/import/**").hasAnyRole("OWNER", "MANAGER")
-                .requestMatchers("/api/report/**").hasRole("OWNER")
+                .requestMatchers("/api/report/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers("/api/ai/**", "/api/export/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
                 // the new admin portal: only a verified platform admin (email listed in mosaic.admin.emails)

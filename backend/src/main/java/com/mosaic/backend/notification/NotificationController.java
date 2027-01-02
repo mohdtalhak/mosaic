@@ -41,13 +41,33 @@ public class NotificationController {
         return Map.of("message", "All marked as read");
     }
 
-    // Runs today's 8:05 checks for the owner's own workspace right now (handy for testing and the demo).
-    // Safe to press again: the same alert is never created twice in a day.
+    // Deletes the person's already-read notifications
+    @DeleteMapping("/read")
+    public Map<String, Object> clearRead(Authentication auth) {
+        return Map.of("deleted", service.clearRead(userId(auth)));
+    }
+
+    // Deletes all of the person's notifications
+    @DeleteMapping
+    public Map<String, Object> clearAll(Authentication auth) {
+        return Map.of("deleted", service.clearAll(userId(auth)));
+    }
+
+    // Deletes one of the person's own notifications
+    @DeleteMapping("/{id}")
+    public Map<String, String> delete(@PathVariable Long id, Authentication auth) {
+        service.delete(id, userId(auth));
+        return Map.of("message", "Deleted");
+    }
+
+    // Runs today's 8:05 checks for the workspace right now (handy for testing and the demo).
+    // Owners and managers may press it. Safe to press again: the same alert is never created twice in a day.
     @PostMapping("/run-alerts")
     public Map<String, String> runAlerts(Authentication auth) {
-        boolean owner = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_OWNER"));
-        if (!owner) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner can do this");
+        boolean allowed = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_OWNER") || a.getAuthority().equals("ROLE_MANAGER"));
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner or a manager can do this");
         }
         alerts.runForCompany(TenantContext.get());
         return Map.of("status", "done");

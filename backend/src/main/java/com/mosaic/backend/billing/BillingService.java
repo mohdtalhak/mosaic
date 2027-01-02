@@ -38,15 +38,19 @@ public class BillingService {
         return "EXPIRED".equals(effectiveStatus(c, Instant.now()));
     }
 
+    // Whole days left in the trial (or in the paid time). null = no end date.
+    public static Long daysLeft(Company c, Instant now) {
+        Instant end = "ACTIVE".equals(c.getPlanStatus()) ? c.getPaidUntil() : c.getTrialEndsAt();
+        return end == null ? null
+                : Math.max(0L, (Duration.between(now, end).getSeconds() + 86399) / 86400);
+    }
+
     public BillingStatus status() {
         Company c = currentCompany();
         Instant now = Instant.now();
         String eff = effectiveStatus(c, now);
-        Instant end = "ACTIVE".equals(c.getPlanStatus()) ? c.getPaidUntil() : c.getTrialEndsAt();
-        Long daysLeft = end == null ? null
-                : Math.max(0L, (Duration.between(now, end).getSeconds() + 86399) / 86400);
         return new BillingStatus(eff, "EXPIRED".equals(eff), priceOf(c), "INR",
-                c.getBlueprintCode(), c.getTrialEndsAt(), c.getPaidUntil(), daysLeft);
+                c.getBlueprintCode(), c.getTrialEndsAt(), c.getPaidUntil(), daysLeft(c, now));
     }
 
     @Transactional
@@ -98,7 +102,8 @@ public class BillingService {
         return status();
     }
 
-    private int priceOf(Company c) {
+    // Monthly price of this company's template (or the default)
+    public int priceOf(Company c) {
         if (c.getBlueprintCode() == null) {
             return DEFAULT_PRICE;
         }

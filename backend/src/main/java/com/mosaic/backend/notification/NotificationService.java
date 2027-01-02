@@ -55,6 +55,31 @@ public class NotificationService {
         repository.markAllRead(userId, TenantContext.get());
     }
 
+    // ---------- deleting (only the logged-in person's own) ----------
+
+    @Transactional
+    public void delete(Long id, Long userId) {
+        int rows = jdbc.update("delete from notification where id = ? and user_id = ? and company_id = ?",
+                id, userId, TenantContext.get());
+        if (rows == 0) {
+            throw new ResourceNotFoundException("Notification not found");
+        }
+    }
+
+    /** Removes the notifications the person has already read. Returns how many went. */
+    @Transactional
+    public int clearRead(Long userId) {
+        return jdbc.update("delete from notification where user_id = ? and company_id = ? and is_read = true",
+                userId, TenantContext.get());
+    }
+
+    /** Removes all of the person's notifications. Returns how many went. */
+    @Transactional
+    public int clearAll(Long userId) {
+        return jdbc.update("delete from notification where user_id = ? and company_id = ?",
+                userId, TenantContext.get());
+    }
+
     // ---------- writing ----------
 
     /** The original method: a message for a company. Now it goes to the company's owners and managers. */

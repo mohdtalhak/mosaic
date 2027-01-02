@@ -20,6 +20,7 @@ import java.util.List;
 public class TeamService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String ROLE_MESSAGE = "Role must be MANAGER, SALESPERSON or STAFF";
 
     private final AppUserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -34,7 +35,7 @@ public class TeamService {
     @Transactional
     public TeamMemberResponse create(TeamMemberRequest req) {
         if (req.role() == Role.OWNER) {
-            throw new IllegalArgumentException("Role must be MANAGER or SALESPERSON");
+            throw new IllegalArgumentException(ROLE_MESSAGE);
         }
         Long companyId = TenantContext.get();   // from the token, never from the request
         String email = req.email().trim().toLowerCase();
@@ -84,7 +85,7 @@ public class TeamService {
         u.setFullName(req.fullName());
         if (u.getRole() != Role.OWNER) {          // the owner's role never changes
             if (req.role() == Role.OWNER) {
-                throw new IllegalArgumentException("Role must be MANAGER or SALESPERSON");
+                throw new IllegalArgumentException(ROLE_MESSAGE);
             }
             u.setRole(req.role());
         }

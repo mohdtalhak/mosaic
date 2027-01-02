@@ -1,14 +1,12 @@
 package com.mosaic.backend.request;
 
+import com.mosaic.backend.admin.AdminKeyGuard;
 import com.mosaic.backend.mail.MailService;
 import com.mosaic.backend.notification.NotificationService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,14 +22,12 @@ public class AdminController {
     private final TemplateRequestRepository repository;
     private final NotificationService notificationService;
     private final MailService mailService;
-
-    @Value("${mosaic.admin.key:}")
-    private String adminKey;
+    private final AdminKeyGuard guard;
 
     @GetMapping("/template-requests")
     public List<TemplateRequest> list(@RequestHeader(value = "X-Admin-Key", required = false) String key,
                                       @RequestParam(required = false) String status) {
-        check(key);
+        guard.check(key);
         return (status == null || status.isBlank())
                 ? repository.findAllByOrderByCreatedAtDesc()
                 : repository.findByStatusOrderByCreatedAtDesc(status.toUpperCase());
@@ -42,7 +38,7 @@ public class AdminController {
     public TemplateRequest setStatus(@RequestHeader(value = "X-Admin-Key", required = false) String key,
                                      @PathVariable Long id,
                                      @RequestBody Map<String, String> body) {
-        check(key);
+        guard.check(key);
         String status = body.getOrDefault("status", "").toUpperCase();
         if (!STATUSES.contains(status)) {
             throw new IllegalArgumentException("status must be one of " + STATUSES);
@@ -72,13 +68,5 @@ public class AdminController {
             mailService.requestUpdated(saved);
         }
         return saved;
-    }
-
-    private void check(String provided) {
-        if (adminKey == null || adminKey.isBlank() || provided == null
-                || !MessageDigest.isEqual(adminKey.getBytes(StandardCharsets.UTF_8),
-                                          provided.getBytes(StandardCharsets.UTF_8))) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
     }
 }
