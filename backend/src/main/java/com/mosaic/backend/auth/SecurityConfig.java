@@ -70,10 +70,10 @@ public class SecurityConfig {
                 .requestMatchers("/api/report/**").hasRole("OWNER")
                 .requestMatchers("/api/ai/**", "/api/export/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
-                // template publishing is protected by the X-Admin-Key header (AdminKeyGuard), not by a login
-                .requestMatchers("/api/admin/blueprints", "/api/admin/blueprints/**").permitAll()
-                // the admin portal: only a verified platform admin (email listed in mosaic.admin.emails)
-                .requestMatchers("/api/admin/**").hasRole("PLATFORM_ADMIN")
+                // the new admin portal: only a verified platform admin (email listed in mosaic.admin.emails)
+                .requestMatchers("/api/admin/portal/**").hasRole("PLATFORM_ADMIN")
+                // the other admin endpoints are protected by AdminKeyGuard: the X-Admin-Key header OR a platform admin login
+                .requestMatchers("/api/admin/**").permitAll()
                 .requestMatchers("/api/requests", "/api/requests/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/billing/**").hasRole("OWNER")
                 .anyRequest().authenticated()

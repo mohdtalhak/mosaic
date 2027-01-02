@@ -20,11 +20,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-// Read-only platform admin portal. Only a verified user whose email is in mosaic.admin.emails gets in
-// (see JwtAuthFilter and SecurityConfig). Every look at a business's data is written to admin_audit_log.
+// Read-only platform admin portal under /api/admin/portal. Only a verified user whose email is in
+// mosaic.admin.emails gets in (see JwtAuthFilter and SecurityConfig). Every look at a business's data
+// is written to admin_audit_log.
 // Note: jsonb columns (modules, labels, custom_data) arrive as JSON text, so the frontend should JSON.parse them.
 @RestController
-@RequestMapping("/api/admin")
+@RequestMapping("/api/admin/portal")
 @RequiredArgsConstructor
 public class AdminPortalController {
 
