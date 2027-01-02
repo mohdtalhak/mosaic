@@ -18,6 +18,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import com.mosaic.backend.user.AppUserRepository;
 
 @Configuration
@@ -33,7 +35,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http,
+            @Value("${mosaic.admin.emails:}") List<String> adminEmails) throws Exception {
+        Set<String> platformAdmins = adminEmails.stream()
+                .map(e -> e.trim().toLowerCase())
+                .filter(e -> !e.isEmpty())
+                .collect(Collectors.toSet());
+
         http
             .cors(Customizer.withDefaults())
             .csrf(csrf -> csrf.disable())
@@ -62,12 +70,15 @@ public class SecurityConfig {
                 .requestMatchers("/api/report/**").hasRole("OWNER")
                 .requestMatchers("/api/ai/**", "/api/export/**").hasAnyRole("OWNER", "MANAGER")
                 .requestMatchers(HttpMethod.POST, "/api/public/**").permitAll()
-                .requestMatchers("/api/admin/**").permitAll()   // protected by the X-Admin-Key header instead
+                // template publishing is protected by the X-Admin-Key header (AdminKeyGuard), not by a login
+                .requestMatchers("/api/admin/blueprints", "/api/admin/blueprints/**").permitAll()
+                // the admin portal: only a verified platform admin (email listed in mosaic.admin.emails)
+                .requestMatchers("/api/admin/**").hasRole("PLATFORM_ADMIN")
                 .requestMatchers("/api/requests", "/api/requests/**").hasRole("OWNER")
                 .requestMatchers(HttpMethod.POST, "/api/billing/**").hasRole("OWNER")
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(new JwtAuthFilter(jwtService, userRepository),
+            .addFilterBefore(new JwtAuthFilter(jwtService, userRepository, platformAdmins),
                 UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

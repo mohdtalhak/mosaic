@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -17,14 +18,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final AppUserRepository userRepository;
+    private final Set<String> adminEmails;     // lower-case emails of platform admins (mosaic.admin.emails)
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
@@ -41,9 +45,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 AppUser user = userRepository.findById(userId).orElse(null);
                 if (isStillValid(user, tokenCompanyId, claims)) {
                     TenantContext.set(user.getCompanyId());
-                    var auth = new UsernamePasswordAuthenticationToken(
-                            user.getId(), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                    List<GrantedAuthority> authorities = new ArrayList<>();
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+                    if (isPlatformAdmin(user)) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_PLATFORM_ADMIN"));
+                    }
+                    var auth = new UsernamePasswordAuthenticationToken(user.getId(), null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }
             }
@@ -56,6 +63,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         } finally {
             TenantContext.clear();
         }
+    }
+
+    // A platform admin must have a VERIFIED email that is on the admin list
+    private boolean isPlatformAdmin(AppUser user) {
+        return user.isEmailVerified()
+                && user.getEmail() != null
+                && adminEmails.contains(user.getEmail().trim().toLowerCase());
     }
 
     private boolean isStillValid(AppUser user, Long tokenCompanyId, Claims claims) {
